@@ -4,6 +4,7 @@ Single owner of code quality for the `antoine-mady` repositories: one validation
 
 - **Validation runner**: runs each project's own checks (`lint`, `format:check`, `typecheck`, `test`, `build`) in a fixed order.
 - **Shared presets**: Prettier, ESLint, commitlint, lint-staged, husky, editorconfig and Vitest, framework-agnostic and overridable.
+- **Agent rules**: a short set of code-quality rules for coding agents, imported by the project's `CLAUDE.md`, plus a `validate` skill.
 - **Commit policy**: Conventional Commits with a per-project closed scope list, and a rule that rejects tool-attribution trailers.
 - **Credential-free distribution**: consumers vendor the toolkit into `.dev-toolkit/`; no token, secret, submodule or private registry is needed.
 
@@ -18,7 +19,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 - [Shared presets](#shared-presets)
 - [Configuration](#configuration)
 - [Continuous integration](#continuous-integration)
-- [Agent instructions](#agent-instructions)
+- [Agent rules](#agent-rules)
 - [Development](#development)
 - [Design boundaries](#design-boundaries)
 
@@ -36,7 +37,7 @@ From the root of the consuming project, with this repository checked out next to
 node ../dev-toolkit/bin/dev-toolkit.js sync --init
 ```
 
-This vendors the CLI and presets into `.dev-toolkit/`, writes `.dev-toolkit/lock.json`, and creates any missing thin root files (`eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`). Existing files are never overwritten.
+This vendors the CLI and presets into `.dev-toolkit/`, writes `.dev-toolkit/lock.json`, and creates any missing thin root files (`eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`, `CLAUDE.md`, `.claude/skills/validate/SKILL.md`). Existing files are never overwritten.
 
 Then, from the vendored copy:
 
@@ -49,7 +50,8 @@ Finally:
 
 1. Add `.dev-toolkit` to `.prettierignore` (the ESLint preset already ignores it).
 2. Declare the project's closed commit scopes in `commitlint.config.mjs`.
-3. Add the CI steps from [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
+3. If `CLAUDE.md` already exists, add the line `@.dev-toolkit/presets/claude/rules.md` to it (`doctor` reminds you).
+4. Add the CI steps from [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
 
 ## How it reaches a repository
 
@@ -127,9 +129,21 @@ Keep a required pull-request workflow in every repository. The vendored CLI runs
 
 Dependency installation, environment setup, migrations, compatibility matrices and deployment stay in the application's workflow. The full template, including the commit-message job, is in [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
 
-## Agent instructions
+## Agent rules
 
-[templates/CLAUDE.md](templates/CLAUDE.md) is a ready-to-adapt block for a project's coding-agent instructions: which toolkit commands to run before declaring a task done, the commit rules, and the rule never to edit `.dev-toolkit/`.
+`presets/claude/rules.md` holds the code-quality rules a coding agent should follow in any project: which toolkit commands to run before declaring a task done, never weaken a rule to get green, commit conventions (no tool-attribution trailers), never edit `.dev-toolkit/`, open pull requests only when asked. It is vendored with the rest and loaded by one line in the project's `CLAUDE.md`:
+
+```md
+@.dev-toolkit/presets/claude/rules.md
+```
+
+`sync --init` creates `CLAUDE.md` with that line when the file does not exist and never edits an existing one; `doctor` reports a missing import. The rules state that the project's own rules win over them, and they stay generic: project invariants, scopes and framework notes belong in the project's `AGENTS.md`.
+
+`sync --init` also creates the `validate` skill (`.claude/skills/validate/SKILL.md`) that runs `sync --check`, `validate` and `commits` and reports the result. Skills must live in the project's `.claude/` directory, so it is copied once and then owned by the project.
+
+These rules guide the agent; they do not enforce anything. Enforcement stays in the hooks and in CI.
+
+[templates/CLAUDE.md](templates/CLAUDE.md) remains as a longer, standalone example for projects that prefer to copy the text.
 
 ## Development
 
@@ -146,6 +160,7 @@ Repository layout:
 | `bin/dev-toolkit.js` | The CLI, a single file with no dependencies. |
 | `presets/` | Shared configuration, vendored as-is into consumers. |
 | `presets/init/` | Templates for the thin root files created by `sync --init`. |
+| `presets/claude/` | Shared agent rules and the `validate` skill. |
 | `templates/` | CI and agent-instruction templates, copied by hand. |
 | `docs/adr/` | Architecture decision records. |
 | `test/` | Test suites. |

@@ -257,3 +257,25 @@ test('lint-staged preset honours custom globs and can drop tools', () => {
     'eslint --fix --no-warn-ignored',
   ]);
 });
+
+test('sync vendors the shared agent rules and --init adds the skill and an import', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  assert.equal(p.sync('--init').status, 0);
+  assert.match(await readFile(join(p.cwd, '.dev-toolkit/presets/claude/rules.md'), 'utf8'), /Never weaken a rule/);
+  assert.match(await readFile(join(p.cwd, '.claude/skills/validate/SKILL.md'), 'utf8'), /^---\nname: validate/);
+  assert.equal((await readFile(join(p.cwd, 'CLAUDE.md'), 'utf8')).trim(), '@.dev-toolkit/presets/claude/rules.md');
+  assert.equal(JSON.parse(p.vendored('doctor', '--json').stdout).claudeImport, true);
+});
+
+test('an existing CLAUDE.md is never edited; doctor and sync point out the missing import', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  await writeFile(join(p.cwd, 'CLAUDE.md'), '@AGENTS.md\n');
+  const r = p.sync('--init');
+  assert.match(r.stdout, /add the line/);
+  assert.equal(await readFile(join(p.cwd, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+  const doctor = p.vendored('doctor');
+  assert.equal(doctor.status, 0);
+  assert.match(doctor.stdout, /does not import/);
+});

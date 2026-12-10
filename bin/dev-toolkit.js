@@ -132,7 +132,10 @@ const INIT_FILES = {
   '.editorconfig': 'presets/editorconfig',
   '.husky/pre-commit': 'presets/init/husky-pre-commit',
   '.husky/commit-msg': 'presets/init/husky-commit-msg',
+  '.claude/skills/validate/SKILL.md': 'presets/claude/skills/validate/SKILL.md',
+  'CLAUDE.md': 'presets/init/CLAUDE.md.tpl',
 };
+const CLAUDE_IMPORT = '@.dev-toolkit/presets/claude/rules.md';
 
 async function syncCommand(argv) {
   const opts = parseArgs(argv, { flags: ['--check', '--init', '--json'] });
@@ -170,12 +173,19 @@ async function syncCommand(argv) {
       created.push(dest);
     }
   }
-  const result = { version: lock.version, files: rels.length, removed, created };
+  const claudeImport = await hasClaudeImport();
+  const result = { version: lock.version, files: rels.length, removed, created, claudeImport };
   if (opts.json) print(result);
   else {
     console.log(`Synced dev-toolkit ${lock.version}: ${rels.length} files, ${removed.length} removed`);
     for (const dest of created) console.log(`  created ${dest}`);
+    if (!claudeImport) console.log(`  note: add the line \`${CLAUDE_IMPORT}\` to CLAUDE.md to load the shared agent rules`);
   }
+}
+
+async function hasClaudeImport() {
+  const text = await readFile(resolve(root, 'CLAUDE.md'), 'utf8').catch(() => '');
+  return text.split('\n').some((line) => line.trim() === CLAUDE_IMPORT);
 }
 
 async function syncCheck(opts) {
@@ -240,7 +250,8 @@ async function doctorCommand(argv) {
   const rootFiles = Object.keys(INIT_FILES).map((name) => ({ name, present: existsSync(resolve(root, name)) }));
   const drift = sync.modified.length + sync.missing.length + sync.extra.length > 0;
   const ok = !drift;
-  if (opts.json) print({ ok, checks, sync, missingPeers: peers, rootFiles });
+  const claudeImport = await hasClaudeImport();
+  if (opts.json) print({ ok, checks, sync, missingPeers: peers, rootFiles, claudeImport });
   else {
     for (const { name, defined } of checks) console.log(`${defined ? '✓' : '–'} ${name}${defined ? '' : ' (not defined)'}`);
     if (!lock) console.log('– presets: not synced (no .dev-toolkit/lock.json)');
@@ -251,6 +262,7 @@ async function doctorCommand(argv) {
       for (const rel of sync.extra) console.log(`    unmanaged: ${rel}`);
       for (const [preset, names] of Object.entries(peers)) console.log(`– peers for ${preset} not installed: ${names.join(', ')}`);
       for (const { name, present } of rootFiles) if (!present) console.log(`– ${name} not present (dev-toolkit sync --init creates it)`);
+      if (!claudeImport) console.log(`– CLAUDE.md does not import ${CLAUDE_IMPORT} (shared agent rules not loaded)`);
     }
   }
   process.exitCode = ok ? 0 : 1;
