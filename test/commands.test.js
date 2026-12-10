@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { findForbiddenTrailers } from '../presets/trailers.mjs';
+import { createCommitlintConfig } from '../presets/commitlint.mjs';
+
+const sourceCli = new URL('../bin/dev-toolkit.js', import.meta.url).pathname;
+const vendoredCli = '.dev-toolkit/bin/dev-toolkit.js';
+
+async function project(scripts = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), 'dev-toolkit-cmd-'));
+  await writeFile(join(cwd, 'package.json'), JSON.stringify({ private: true, scripts }));
+  const run = (cli, ...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+  return {
+    cwd,
+    sync: (...args) => run(sourceCli, 'sync', ...args),
+    vendored: (...args) => run(join(cwd, vendoredCli), ...args),
+    source: (...args) => run(sourceCli, ...args),
+    git: (...args) => {
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    },
+    cleanup: () => rm(cwd, { recursive: true, force: true }),
+  };
+}
+
+test('sync vendors CLI and presets and writes a lock file', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const r = p.sync();
+  assert.equal(r.status, 0, r.stderr);
+  const lock = JSON.parse(await readFile(join(p.cwd, '.dev-toolkit/lock.json'), 'utf8'));
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(lock.version, pkg.version);
+  for (const rel of ['bin/dev-toolkit.js', 'presets/eslint.mjs', 'presets/commitlint.mjs', 'presets/editorconfig', 'presets/trailers.mjs']) {
+    assert.match(lock.files[rel], /^sha256:[0-9a-f]{64}$/, rel);
+  }
+  assert.equal(p.vendored('--version').stdout.trim(), pkg.version);
+});
+
+test('sync --json reports a machine-readable result', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const r = p.sync('--json');
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(JSON.parse(r.stdout).files > 5);
+});
+
+test('sync refuses to run from a vendored copy', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  p.sync();
+  const r = p.vendored('sync');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /dev-toolkit checkout/);
+});
+
+test('sync --init creates thin root files once and never overwrites', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  assert.equal(p.sync('--init').status, 0);
+  const eslintPath = join(p.cwd, 'eslint.config.mjs');
+  assert.match(await readFile(eslintPath, 'utf8'), /createEslintConfig/);
+  assert.ok(await readFile(join(p.cwd, '.husky/commit-msg'), 'utf8'));
+  await writeFile(eslintPath, '// customised\n');
+  const again = p.sync('--init', '--json');
+  assert.equal(JSON.parse(again.stdout).created.length, 0);
+  assert.equal(await readFile(eslintPath, 'utf8'), '// customised\n');
+});
+
+test('sync prunes files removed upstream', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  p.sync();
+  const lockPath = join(p.cwd, '.dev-toolkit/lock.json');
+  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+  lock.files['presets/gone.mjs'] = 'sha256:x';
+  await writeFile(lockPath, JSON.stringify(lock));
+  await writeFile(join(p.cwd, '.dev-toolkit/presets/gone.mjs'), 'x');
+  p.sync();
+  await assert.rejects(readFile(join(p.cwd, '.dev-toolkit/presets/gone.mjs')));
+});
+
+test('sync --check passes when in sync (vendored and source)', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  p.sync();
+  assert.equal(p.vendored('sync', '--check').status, 0);
+  assert.equal(p.source('sync', '--check').status, 0);
+});
+
+test('sync --check fails on modified, missing and unmanaged files', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  p.sync();
+  await writeFile(join(p.cwd, '.dev-toolkit/presets/prettier.mjs'), 'export default {};\n');
+  await rm(join(p.cwd, '.dev-toolkit/presets/vitest.mjs'));
+  await writeFile(join(p.cwd, '.dev-toolkit/presets/extra.mjs'), '');
+  const r = p.vendored('sync', '--check', '--json');
+  assert.equal(r.status, 1);
+  const report = JSON.parse(r.stdout);
+  assert.deepEqual(report.modified, ['presets/prettier.mjs']);
+  assert.deepEqual(report.missing, ['presets/vitest.mjs']);
+  assert.deepEqual(report.extra, ['presets/extra.mjs']);
+  assert.equal(report.ok, false);
+});
+
+test('sync --check fails without a lock file', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const r = p.source('sync', '--check');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /lock\.json not found/);
+});
+
+test('sync --check from a checkout detects an outdated vendored copy', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  p.sync();
+  const lockPath = join(p.cwd, '.dev-toolkit/lock.json');
+  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+  delete lock.files['presets/vitest.mjs'];
+  await rm(join(p.cwd, '.dev-toolkit/presets/vitest.mjs'));
+  await writeFile(lockPath, JSON.stringify(lock));
+  const r = p.source('sync', '--check', '--json');
+  assert.equal(r.status, 1);
+  assert.equal(JSON.parse(r.stdout).outdated, true);
+});
+
+test('doctor reports an unsynced project without failing', async (t) => {
+  const p = await project({ lint: 'echo' });
+  t.after(p.cleanup);
+  const r = p.source('doctor');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /not synced/);
+});
+
+test('doctor reports drift, missing peers and root files', async (t) => {
+  const p = await project({ lint: 'echo' });
+  t.after(p.cleanup);
+  p.sync();
+  let r = p.vendored('doctor', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const ok = JSON.parse(r.stdout);
+  assert.ok(ok.missingPeers.eslint.includes('typescript-eslint'));
+  assert.equal(ok.rootFiles.find((f) => f.name === 'eslint.config.mjs').present, false);
+  await writeFile(join(p.cwd, '.dev-toolkit/presets/eslint.mjs'), '// edited\n');
+  r = p.vendored('doctor');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /modified: presets\/eslint\.mjs/);
+});
+
+test('trailer detector flags tool attribution and ignores normal trailers', () => {
+  for (const bad of [
+    'feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>',
+    'feat: x\n\nco-authored-by: GitHub Copilot <c@x>',
+    'feat: x\n\nCo-authored-by: Cursor Agent <c@x>',
+    'feat: x\n\nClaude-Session: https://claude.ai/code/session_1',
+    'feat: x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)',
+  ]) assert.ok(findForbiddenTrailers(bad).length > 0, bad);
+  for (const good of [
+    'feat: x',
+    'feat: x\n\nCo-authored-by: Jane Doe <jane@example.com>',
+    'fix: mention claude in subject only',
+  ]) assert.deepEqual(findForbiddenTrailers(good), [], good);
+});
+
+test('commitlint preset wires the closed scope list and the attribution rule', () => {
+  const config = createCommitlintConfig({ scopes: ['repo', 'api'] });
+  assert.deepEqual(config.rules['scope-enum'], [2, 'always', ['repo', 'api']]);
+  const rule = config.plugins[0].rules['no-tool-attribution'];
+  assert.equal(rule({ raw: 'feat: x\n\nClaude-Session: y' })[0], false);
+  assert.equal(rule({ raw: 'feat: x' })[0], true);
+  assert.equal('scope-enum' in createCommitlintConfig().rules, false);
+});
+
+async function repoWithCommits(p, messages) {
+  p.git('init', '-q', '-b', 'main');
+  p.git('config', 'user.email', 't@example.com');
+  p.git('config', 'user.name', 'T');
+  p.git('commit', '-q', '--allow-empty', '-m', 'chore: base');
+  const base = p.git('rev-parse', 'HEAD');
+  for (const message of messages) p.git('commit', '-q', '--allow-empty', '-m', message);
+  return base;
+}
+
+async function fakeCommitlint(p, exitCode) {
+  const bin = join(p.cwd, 'node_modules/.bin');
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'commitlint'), `#!/bin/sh\necho "fake commitlint $@"\nexit ${exitCode}\n`);
+  await chmod(join(bin, 'commitlint'), 0o755);
+}
+
+test('commits --trailers-only passes for clean history', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const base = await repoWithCommits(p, ['feat(repo): one', 'fix(repo): two']);
+  const r = p.source('commits', '--from', base, '--trailers-only', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.commits, 2);
+  assert.equal(out.ok, true);
+});
+
+test('commits fails on a tool-attribution trailer and names the commit', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const base = await repoWithCommits(p, ['feat: ok', 'feat: bad\n\nCo-Authored-By: Claude <noreply@anthropic.com>']);
+  const r = p.source('commits', '--from', base, '--trailers-only');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /tool attribution/);
+});
+
+test('commits delegates to commitlint and propagates its failure', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  const base = await repoWithCommits(p, ['feat: ok']);
+  await fakeCommitlint(p, 0);
+  let r = p.source('commits', '--from', base);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /fake commitlint --from \w+ --to HEAD/);
+  await fakeCommitlint(p, 1);
+  r = p.source('commits', '--from', base, '--json');
+  assert.equal(r.status, 1);
+  assert.equal(JSON.parse(r.stdout).commitlint, 'failed');
+});
+
+test('commits reports usage errors with exit code 2', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  await repoWithCommits(p, []);
+  assert.equal(p.source('commits').status, 2);
+  assert.equal(p.source('commits', '--from', 'nope', '--trailers-only').status, 2);
+  assert.equal(p.source('commits', '--from', 'HEAD', '--bogus').status, 2);
+  const r = p.source('commits', '--from', 'HEAD');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /commitlint is not installed/);
+});
+
+test('doctor --json keeps the check list', async (t) => {
+  const p = await project({ lint: 'echo' });
+  t.after(p.cleanup);
+  const out = JSON.parse(p.source('doctor', '--json').stdout);
+  assert.deepEqual(out.checks.find((c) => c.name === 'lint'), { name: 'lint', defined: true });
+});
