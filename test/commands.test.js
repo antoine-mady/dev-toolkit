@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { findForbiddenTrailers } from '../presets/trailers.mjs';
 import { createCommitlintConfig } from '../presets/commitlint.mjs';
+import { createLintStagedConfig } from '../presets/lint-staged.mjs';
 
 const sourceCli = new URL('../bin/dev-toolkit.js', import.meta.url).pathname;
 const vendoredCli = '.dev-toolkit/bin/dev-toolkit.js';
@@ -246,4 +247,13 @@ test('doctor --json keeps the check list', async (t) => {
   t.after(p.cleanup);
   const out = JSON.parse(p.source('doctor', '--json').stdout);
   assert.deepEqual(out.checks.find((c) => c.name === 'lint'), { name: 'lint', defined: true });
+});
+
+test('lint-staged preset honours custom globs and can drop tools', () => {
+  const config = createLintStagedConfig({ code: '*.ts', data: '*.json' });
+  assert.deepEqual(Object.keys(config), ['*.ts', '*.json']);
+  assert.deepEqual(config['*.ts'], ['eslint --fix --no-warn-ignored', 'prettier --write']);
+  assert.deepEqual(createLintStagedConfig({ prettier: false })['*.{ts,tsx,js,jsx,mjs,cjs}'], [
+    'eslint --fix --no-warn-ignored',
+  ]);
 });

@@ -282,7 +282,7 @@ async function commitsCommand(argv) {
   if (!opts['trailers-only']) {
     const bin = resolve(root, 'node_modules/.bin', process.platform === 'win32' ? 'commitlint.cmd' : 'commitlint');
     if (!existsSync(bin)) throw new Error('commitlint is not installed (npm ci first, or pass --trailers-only)');
-    const run = spawnSync(bin, ['--from', opts.from, '--to', to], {
+    const run = spawnSync(bin, ['--from', opts.from, '--to', to, '--verbose'], {
       cwd: root, encoding: 'utf8', shell: process.platform === 'win32',
     });
     result.commitlint = run.status === 0 ? 'passed' : 'failed';

@@ -52,9 +52,9 @@ All presets live in `presets/` (vendored to `.dev-toolkit/presets/`), are framew
 | Preset | Usage |
 | --- | --- |
 | `prettier.mjs` | `import base from './.dev-toolkit/presets/prettier.mjs'; export default { ...base, printWidth: 120 };` |
-| `eslint.mjs` | `createEslintConfig({ ignores, typeChecked, tsconfigRootDir, rules, globals, overrides })` — ESM + strict TypeScript, no framework rules. `overrides` are flat-config entries appended last, so project rules win. |
+| `eslint.mjs` | `createEslintConfig({ typescript, ignores, tsconfigRootDir, rules, globals, overrides })` — ESM + TypeScript, no framework rules. `typescript` selects the typescript-eslint preset (`strict` by default; `recommended`, `recommended-type-checked`, `strict-type-checked`), so a consumer adopts the strictness it already passes, visibly. `overrides` are flat-config entries appended last, so project rules win. Needs ESLint ≥ 9.22. |
 | `commitlint.mjs` | `createCommitlintConfig({ scopes: [...], scopeRequired, types, rules })` — conventional commits, the consumer's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:`, "Generated with …" footers). |
-| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, extra })` |
+| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })` (glob overrides) |
 | `husky/pre-commit`, `husky/commit-msg` | Hook bodies; the root `.husky/*` files are one-liners that call them. |
 | `editorconfig` | Copied to `.editorconfig` by `sync --init`. |
 | `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`; merge with `mergeConfig`. |
