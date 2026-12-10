@@ -10,31 +10,23 @@ The toolkit is an **orchestrator**, not a framework or a replacement for project
 - npm
 - A project-root `package.json` with the scripts you want to run
 
-## Install
+## Integration without credentials
 
-This repository is private. The environment installing it must have read access to `antoine-mady/dev-toolkit`.
+The recommended integration is to keep this repository as the source of truth and vendor the small CLI file into each consumer repository at `.dev-toolkit/bin/dev-toolkit.js`. This lets GitHub Actions and cloud coding sessions use the same runner without cross-repository access, personal access tokens, or Actions secrets.
 
-```bash
-npm install --save-dev github:antoine-mady/dev-toolkit#<tag-or-commit-sha>
-```
-
-Use a release tag or immutable commit SHA for reproducible installs. Do not depend on the moving `main` branch in production CI.
-
-For GitHub Actions consumers, the recommended integration is a source checkout into `.dev-toolkit` followed by `node .dev-toolkit/bin/dev-toolkit.js validate`. This avoids adding a Git dependency or changing the application's lockfile. See [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md). The workflow still needs a read-only `DEV_TOOLKIT_READ_TOKEN` secret because this repository is private.
-
-For GitHub Actions, create a read-only token (or GitHub App installation token) that can read this repository, make it available as a secret, and configure Git's HTTPS authentication before `npm ci`. The token must never be committed. A workflow's default `GITHUB_TOKEN` does not automatically grant access to another private repository.
-
-Claude Code's cloud environment needs equivalent GitHub read access before installing the dependency. The exact secret/authentication setup depends on that environment; the toolkit does not configure credentials.
-
-## Commands
+When the CLI changes, update it here, run the tests, then sync the tested `bin/dev-toolkit.js` into each consumer repository. Each project keeps its own `dev-toolkit.config.json`.
 
 Run from the root of the consuming project:
 
 ```bash
-npx dev-toolkit doctor
-npx dev-toolkit validate
-npx dev-toolkit validate --dry-run
+node .dev-toolkit/bin/dev-toolkit.js doctor
+node .dev-toolkit/bin/dev-toolkit.js validate
+node .dev-toolkit/bin/dev-toolkit.js validate --dry-run
 ```
+
+A direct Git dependency install is still possible in environments that already have read access to this private repository, but it is not required for CI or cloud-agent workflows.
+
+## Commands
 
 - `doctor` lists configured checks and indicates which project scripts exist.
 - `validate` runs each available script sequentially, stopping at the first failure.
@@ -68,9 +60,9 @@ The configuration is intentionally small. Define the actual commands in the proj
 
 ## GitHub Actions
 
-Keep a required PR workflow in every application repository. The toolkit can reduce duplicated command definitions, but it does not replace CI, branch protection, secrets, deployment gates, or compatibility tests.
+Keep a required PR workflow in every application repository. The vendored CLI runs locally from the checkout, so no additional checkout, token, or secret is needed.
 
-See [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md) for a minimal consumer workflow pattern.
+Keep dependency installation, environment setup, database migrations, compatibility matrices, and deployment in the application workflow.
 
 ## Claude Code
 
@@ -90,7 +82,7 @@ The test suite uses Node's built-in test runner and temporary fixture projects; 
 - The consuming project owns its scripts, dependencies, tests, and build.
 - CI remains the authoritative merge gate.
 - Compatibility matrices and deployment workflows remain application-specific.
-- Pin versions and upgrade intentionally.
+- Pin and synchronize the shared CLI intentionally.
 
 ## License
 
