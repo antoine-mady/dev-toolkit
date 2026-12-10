@@ -20,6 +20,8 @@ npm install --save-dev github:antoine-mady/dev-toolkit#<tag-or-commit-sha>
 
 Use a release tag or immutable commit SHA for reproducible installs. Do not depend on the moving `main` branch in production CI.
 
+For GitHub Actions consumers, the recommended integration is a source checkout into `.dev-toolkit` followed by `node .dev-toolkit/bin/dev-toolkit.js validate`. This avoids adding a Git dependency or changing the application's lockfile. See [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md). The workflow still needs a read-only `DEV_TOOLKIT_READ_TOKEN` secret because this repository is private.
+
 For GitHub Actions, create a read-only token (or GitHub App installation token) that can read this repository, make it available as a secret, and configure Git's HTTPS authentication before `npm ci`. The token must never be committed. A workflow's default `GITHUB_TOKEN` does not automatically grant access to another private repository.
 
 Claude Code's cloud environment needs equivalent GitHub read access before installing the dependency. The exact secret/authentication setup depends on that environment; the toolkit does not configure credentials.
