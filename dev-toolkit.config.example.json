@@ -1,0 +1,10 @@
+{
+  "checks": [
+    "lint",
+    "format:check",
+    "typecheck",
+    "test",
+    "build"
+  ],
+  "skipMissing": true
+}
