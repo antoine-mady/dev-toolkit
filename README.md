@@ -34,7 +34,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D github:antoine-mady/dev-toolkit#v0.3.0     # pin a tag; add the peer tooling you use
+npm i -D github:antoine-mady/dev-toolkit#0.1.0     # pin a tag; add the peer tooling you use
 npx dev-toolkit init                                 # creates the missing thin root files
 npx dev-toolkit doctor                               # checks, missing peers, missing files
 npx dev-toolkit validate                             # the shared check order
@@ -60,7 +60,7 @@ Two modes, same presets and commands:
 - **Dependency** (recommended): `npm i -D github:antoine-mady/dev-toolkit#<tag>`. Nothing is copied into the project. See [ADR 0002](docs/adr/0002-install-as-a-dependency.md).
 - **Vendoring**: for a project that cannot install from GitHub. It is also how the toolkit worked while the repository was private ([ADR 0001](docs/adr/0001-credential-free-config-distribution.md)).
 
-Vendoring works as follows. The toolkit is copied by **`sync`**. `sync` copies `bin/` and `presets/` into the consumer's `.dev-toolkit/` and records the toolkit version and a SHA-256 per file in `.dev-toolkit/lock.json`. Updating a consumer is an ordinary, reviewable commit, for example `chore(repo): sync dev-toolkit 0.3.0`.
+Vendoring works as follows. The toolkit is copied by **`sync`**. `sync` copies `bin/` and `presets/` into the consumer's `.dev-toolkit/` and records the toolkit version and a SHA-256 per file in `.dev-toolkit/lock.json`. Updating a consumer is an ordinary, reviewable commit, for example `chore(repo): sync dev-toolkit 0.1.0`.
 
 | Task | Command |
 | --- | --- |

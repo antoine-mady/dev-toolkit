@@ -1,6 +1,6 @@
 {
   "name": "@antoine-mady/dev-toolkit",
-  "version": "0.3.0",
+  "version": "0.1.0",
   "description": "Shared code-quality toolkit: validation runner, lint/format/commit presets and agent rules",
   "type": "module",
   "private": true,

@@ -1,6 +1,6 @@
 # ADR 0001 — Distributing shared quality config without credentials
 
-Status: accepted · Version introduced: 0.2.0 (agent rules added in 0.3.0)
+Status: accepted · Version introduced: 0.1.0
 
 ## Context
 
@@ -47,7 +47,7 @@ CI and cloud coding sessions must work from a plain checkout of the consumer alo
 - Not implemented (not cheap/clear): `validate --changed` and per-workspace filtering. Consumers keep delegating these to
   their own npm scripts.
 
-## Addendum (0.3.0): agent rules travel the same way
+## Addendum: agent rules travel the same way
 
 Coding-agent rules (`presets/claude/rules.md`) are vendored like any preset and loaded through an `@` import in the
 consumer's `CLAUDE.md`, so a cloud session needs nothing but the checkout. The skill is copied once by `sync --init`

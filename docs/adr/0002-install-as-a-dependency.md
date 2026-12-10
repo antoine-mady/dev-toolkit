@@ -1,6 +1,6 @@
 # ADR 0002 — Install the toolkit as a dependency
 
-Status: accepted · Supersedes the default of ADR 0001 · Version introduced: 0.3.0
+Status: accepted · Supersedes the default of ADR 0001 · Version introduced: 0.1.0
 
 ## Context
 
