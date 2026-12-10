@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Shared development validation toolkit",
   "type": "module",
-  "private": false,
+  "private": true,
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"
