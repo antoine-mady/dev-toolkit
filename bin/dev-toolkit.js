@@ -12,6 +12,11 @@ const root = process.cwd();
 const here = dirname(fileURLToPath(import.meta.url));
 const selfRoot = resolve(here, '..'); // toolkit checkout, or <project>/.dev-toolkit when vendored
 const LOCK_PATH = '.dev-toolkit/lock.json';
+// Installed from npm/git into node_modules (no vendoring, no lock), or run from a checkout / vendored copy.
+const DEPENDENCY = selfRoot.split(sep).includes('node_modules');
+const PACKAGE_NAME = '@antoine-mady/dev-toolkit';
+const PRESETS_REF = DEPENDENCY ? `${PACKAGE_NAME}/presets` : './.dev-toolkit/presets'; // import specifier
+const PRESETS_DIR = DEPENDENCY ? `node_modules/${PACKAGE_NAME}/presets` : '.dev-toolkit/presets'; // file path
 const SYNCED_DIRS = ['bin', 'presets'];
 const [command = 'help', ...args] = process.argv.slice(2);
 
@@ -81,7 +86,7 @@ async function listFiles(dir, base = dir) {
   return out.sort();
 }
 
-const isSource = () => existsSync(join(selfRoot, 'package.json')) && existsSync(join(selfRoot, 'presets'));
+const isSource = () => !DEPENDENCY && existsSync(join(selfRoot, 'package.json')) && existsSync(join(selfRoot, 'presets'));
 const exists = (path) => stat(path).then(() => true, () => false);
 
 async function hashTree(base, rels) {
@@ -120,7 +125,7 @@ async function readLock() {
 }
 
 async function toolkitVersion() {
-  if (isSource()) return (await readJson(join(selfRoot, 'package.json'), {})).version;
+  if (isSource() || DEPENDENCY) return (await readJson(join(selfRoot, 'package.json'), {})).version;
   return (await readLock())?.version ?? 'unknown';
 }
 
@@ -143,11 +148,28 @@ const ALIASES = {
   'lint-staged.config.mjs': ['lint-staged.config.js', 'lint-staged.config.cjs', '.lintstagedrc', '.lintstagedrc.json', '.lintstagedrc.js', '.lintstagedrc.mjs'],
 };
 const hasRootFile = (name) => [name, ...(ALIASES[name] ?? [])].some((file) => existsSync(resolve(root, file)));
-const CLAUDE_IMPORT = '@.dev-toolkit/presets/claude/rules.md';
+const CLAUDE_IMPORT = `@${PRESETS_DIR}/claude/rules.md`;
+const render = (text) => text.replaceAll('{{PRESETS_REF}}', PRESETS_REF).replaceAll('{{PRESETS_DIR}}', PRESETS_DIR);
+
+async function writeInitFiles() {
+  const created = [];
+  for (const [dest, src] of Object.entries(INIT_FILES)) {
+    const target = resolve(root, dest);
+    if (hasRootFile(dest)) continue;
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, render(await readFile(join(selfRoot, src), 'utf8')));
+    if (dest.startsWith('.husky/')) await chmod(target, 0o755);
+    created.push(dest);
+  }
+  return created;
+}
 
 async function syncCommand(argv) {
   const opts = parseArgs(argv, { flags: ['--check', '--init', '--json'] });
   if (opts.check) return syncCheck(opts);
+  if (DEPENDENCY) {
+    throw new Error('sync vendors the toolkit into a project; this copy is installed as a dependency. Update it with npm and use `dev-toolkit init` for missing root files.');
+  }
   if (!isSource()) {
     throw new Error(
       'sync must run from a dev-toolkit checkout (it has no credentials to fetch one): ' +
@@ -170,17 +192,7 @@ async function syncCommand(argv) {
   const lock = { version: await toolkitVersion(), files };
   await writeFile(resolve(root, LOCK_PATH), `${JSON.stringify(lock, null, 2)}\n`);
 
-  const created = [];
-  if (opts.init) {
-    for (const [dest, src] of Object.entries(INIT_FILES)) {
-      const target = resolve(root, dest);
-      if (hasRootFile(dest)) continue;
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, await readFile(join(selfRoot, src)));
-      if (dest.startsWith('.husky/')) await chmod(target, 0o755);
-      created.push(dest);
-    }
-  }
+  const created = opts.init ? await writeInitFiles() : [];
   const claudeImport = await hasClaudeImport();
   const result = { version: lock.version, files: rels.length, removed, created, claudeImport };
   if (opts.json) print(result);
@@ -193,10 +205,29 @@ async function syncCommand(argv) {
 
 async function hasClaudeImport() {
   const text = await readFile(resolve(root, 'CLAUDE.md'), 'utf8').catch(() => '');
-  return text.split('\n').some((line) => line.trim() === CLAUDE_IMPORT);
+  return text.split('\n').some((line) => [CLAUDE_IMPORT, '@.dev-toolkit/presets/claude/rules.md'].includes(line.trim()));
+}
+
+async function initCommand(argv) {
+  const opts = parseArgs(argv, { flags: ['--json'] });
+  if (!DEPENDENCY) throw new Error('init is for projects that install the toolkit as a dependency; vendored projects use `sync --init`.');
+  const created = await writeInitFiles();
+  const claudeImport = await hasClaudeImport();
+  if (opts.json) print({ version: await toolkitVersion(), created, claudeImport });
+  else {
+    for (const dest of created) console.log(`created ${dest}`);
+    if (!created.length) console.log('nothing to create: every root file already exists');
+    if (!claudeImport) console.log(`note: add the line \`${CLAUDE_IMPORT}\` to CLAUDE.md to load the shared agent rules`);
+  }
 }
 
 async function syncCheck(opts) {
+  if (DEPENDENCY) {
+    const version = await toolkitVersion();
+    if (opts.json) print({ ok: true, mode: 'dependency', version });
+    else console.log(`✓ dev-toolkit ${version} is installed as a dependency: nothing is vendored, nothing to check`);
+    return;
+  }
   const lock = await readLock();
   const problems = [];
   let report = { ok: false, version: null, modified: [], missing: [], extra: [], outdated: false };
@@ -244,11 +275,12 @@ async function doctorCommand(argv) {
   const scripts = pkg.scripts ?? {};
   const checks = config.checks.map((name) => ({ name, defined: Boolean(scripts[name]) }));
   const lock = await readLock();
-  const sync = { synced: Boolean(lock), version: lock?.version ?? null, modified: [], missing: [], extra: [] };
+  const version = DEPENDENCY ? await toolkitVersion() : lock?.version ?? null;
+  const sync = { mode: DEPENDENCY ? 'dependency' : 'vendored', synced: DEPENDENCY || Boolean(lock), version, modified: [], missing: [], extra: [] };
   const peers = {};
-  if (lock) {
-    Object.assign(sync, await diffTree(resolve(root, '.dev-toolkit'), lock.files));
-    const peerMap = await readJson(resolve(root, '.dev-toolkit/presets/peers.json'), {});
+  if (lock || DEPENDENCY) {
+    if (lock) Object.assign(sync, await diffTree(resolve(root, '.dev-toolkit'), lock.files));
+    const peerMap = await readJson(DEPENDENCY ? join(selfRoot, 'presets/peers.json') : resolve(root, '.dev-toolkit/presets/peers.json'), {});
     const installed = new Set(resolvablePeers([...new Set(Object.values(peerMap).flat())]));
     for (const [preset, names] of Object.entries(peerMap)) {
       const absent = names.filter((name) => !installed.has(name));
@@ -262,14 +294,14 @@ async function doctorCommand(argv) {
   if (opts.json) print({ ok, checks, sync, missingPeers: peers, rootFiles, claudeImport });
   else {
     for (const { name, defined } of checks) console.log(`${defined ? '✓' : '–'} ${name}${defined ? '' : ' (not defined)'}`);
-    if (!lock) console.log('– presets: not synced (no .dev-toolkit/lock.json)');
+    if (!lock && !DEPENDENCY) console.log('– presets: not synced (no .dev-toolkit/lock.json)');
     else {
-      console.log(`${drift ? '✗' : '✓'} presets: toolkit ${lock.version}${drift ? ' — drift detected' : ' in sync'}`);
+      console.log(`${drift ? '✗' : '✓'} presets: toolkit ${version}${DEPENDENCY ? ' (npm dependency)' : drift ? ' — drift detected' : ' in sync'}`);
       for (const rel of sync.modified) console.log(`    modified: ${rel}`);
       for (const rel of sync.missing) console.log(`    missing: ${rel}`);
       for (const rel of sync.extra) console.log(`    unmanaged: ${rel}`);
       for (const [preset, names] of Object.entries(peers)) console.log(`– peers for ${preset} not installed: ${names.join(', ')}`);
-      for (const { name, present } of rootFiles) if (!present) console.log(`– ${name} not present (dev-toolkit sync --init creates it)`);
+      for (const { name, present } of rootFiles) if (!present) console.log(`– ${name} not present (dev-toolkit ${DEPENDENCY ? 'init' : 'sync --init'} creates it)`);
       if (!claudeImport) console.log(`– CLAUDE.md does not import ${CLAUDE_IMPORT} (shared agent rules not loaded)`);
     }
   }
@@ -348,6 +380,7 @@ function usage() {
   dev-toolkit commits --from <rev> [--to <rev>] [--trailers-only] [--json]
   dev-toolkit sync [--init] [--json]     (run from a toolkit checkout, in the consumer root)
   dev-toolkit sync --check [--json]      (fails on drift; safe to run in CI)
+  dev-toolkit init [--json]              (dependency install: create missing root files)
   dev-toolkit doctor [--json]
   dev-toolkit --version | --help
 
@@ -362,6 +395,7 @@ try {
   else if (command === 'validate') await validateCommand(args);
   else if (command === 'commits') await commitsCommand(args);
   else if (command === 'sync') await syncCommand(args);
+  else if (command === 'init') await initCommand(args);
   else {
     usage();
     console.error(`Unknown command: ${command}`);

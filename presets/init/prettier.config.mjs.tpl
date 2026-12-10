@@ -1,3 +1,3 @@
-import base from './.dev-toolkit/presets/prettier.mjs';
+import base from '{{PRESETS_REF}}/prettier.mjs';
 
 export default { ...base };

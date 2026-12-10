@@ -292,3 +292,40 @@ test('--init and doctor accept an existing config under another extension', asyn
   const files = JSON.parse(p.vendored('doctor', '--json').stdout).rootFiles;
   assert.equal(files.find((f) => f.name === 'eslint.config.mjs').present, true);
 });
+
+async function installedProject() {
+  const p = await project();
+  const pkgDir = join(p.cwd, 'node_modules/@antoine-mady/dev-toolkit');
+  await mkdir(pkgDir, { recursive: true });
+  const root = new URL('..', import.meta.url).pathname;
+  for (const entry of ['bin', 'presets', 'package.json']) {
+    spawnSync('cp', ['-R', join(root, entry), join(pkgDir, entry)]);
+  }
+  const bin = join(pkgDir, 'bin/dev-toolkit.js');
+  return { ...p, dep: (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: p.cwd, encoding: 'utf8' }) };
+}
+
+test('dependency mode: init writes root files that import the package, sync is refused', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  const r = p.dep('init');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(await readFile(join(p.cwd, 'eslint.config.mjs'), 'utf8'), /from '@antoine-mady\/dev-toolkit\/presets\/eslint\.mjs'/);
+  assert.match(await readFile(join(p.cwd, '.husky/pre-commit'), 'utf8'), /node_modules\/@antoine-mady\/dev-toolkit\/presets\/husky\/pre-commit/);
+  assert.match(await readFile(join(p.cwd, 'CLAUDE.md'), 'utf8'), /^@node_modules\/@antoine-mady\/dev-toolkit\/presets\/claude\/rules\.md/);
+  const sync = p.dep('sync');
+  assert.equal(sync.status, 2);
+  assert.match(sync.stderr, /installed as a dependency/);
+});
+
+test('dependency mode: sync --check and doctor report a clean install', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  p.dep('init');
+  assert.equal(JSON.parse(p.dep('sync', '--check', '--json').stdout).mode, 'dependency');
+  const doctor = JSON.parse(p.dep('doctor', '--json').stdout);
+  assert.equal(doctor.ok, true);
+  assert.equal(doctor.sync.mode, 'dependency');
+  assert.equal(doctor.claudeImport, true);
+  assert.equal(p.source('init').status, 2); // init is not for vendored/checkout use
+});

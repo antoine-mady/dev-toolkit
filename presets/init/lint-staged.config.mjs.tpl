@@ -1,3 +1,3 @@
-import { createLintStagedConfig } from './.dev-toolkit/presets/lint-staged.mjs';
+import { createLintStagedConfig } from '{{PRESETS_REF}}/lint-staged.mjs';
 
 export default createLintStagedConfig();

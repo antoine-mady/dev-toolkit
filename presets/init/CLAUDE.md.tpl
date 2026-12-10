@@ -1,1 +1,1 @@
-@.dev-toolkit/presets/claude/rules.md
+@{{PRESETS_DIR}}/claude/rules.md

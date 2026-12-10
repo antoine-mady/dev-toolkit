@@ -1,7 +1,7 @@
 {
   "name": "@antoine-mady/dev-toolkit",
   "version": "0.3.0",
-  "description": "Shared development validation toolkit",
+  "description": "Shared code-quality toolkit: validation runner, lint/format/commit presets and agent rules",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",
@@ -12,9 +12,58 @@
     "dev-toolkit": "./bin/dev-toolkit.js"
   },
   "exports": {
+    "./presets/*": "./presets/*",
     "./package.json": "./package.json"
   },
   "scripts": {
     "test": "node --test"
+  },
+  "peerDependencies": {
+    "eslint": ">=9.22.0",
+    "@eslint/js": ">=9",
+    "typescript-eslint": ">=8",
+    "eslint-config-prettier": ">=9",
+    "prettier": ">=3",
+    "@commitlint/cli": ">=19",
+    "@commitlint/config-conventional": ">=19",
+    "lint-staged": ">=15",
+    "husky": ">=9",
+    "vitest": ">=2"
+  },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    },
+    "@eslint/js": {
+      "optional": true
+    },
+    "typescript-eslint": {
+      "optional": true
+    },
+    "eslint-config-prettier": {
+      "optional": true
+    },
+    "prettier": {
+      "optional": true
+    },
+    "@commitlint/cli": {
+      "optional": true
+    },
+    "@commitlint/config-conventional": {
+      "optional": true
+    },
+    "lint-staged": {
+      "optional": true
+    },
+    "husky": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/antoine-mady/dev-toolkit.git"
   }
 }

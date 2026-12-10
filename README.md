@@ -31,31 +31,36 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 
 ## Quick start
 
-From the root of the consuming project, with this repository checked out next to it:
+The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-node ../dev-toolkit/bin/dev-toolkit.js sync --init
+npm i -D github:antoine-mady/dev-toolkit#v0.3.0     # pin a tag; add the peer tooling you use
+npx dev-toolkit init                                 # creates the missing thin root files
+npx dev-toolkit doctor                               # checks, missing peers, missing files
+npx dev-toolkit validate                             # the shared check order
 ```
 
-This vendors the CLI and presets into `.dev-toolkit/`, writes `.dev-toolkit/lock.json`, and creates any missing thin root files (`eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`, `CLAUDE.md`, `.claude/skills/validate/SKILL.md`). Existing files are never overwritten.
+`init` creates `eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`, `CLAUDE.md` and `.claude/skills/validate/SKILL.md`, each only when it does not already exist (under any extension). The root files import the presets from `@antoine-mady/dev-toolkit/presets/...`.
 
-Then, from the vendored copy:
+Then:
 
-```bash
-node .dev-toolkit/bin/dev-toolkit.js doctor      # checks, drift, missing peers
-node .dev-toolkit/bin/dev-toolkit.js validate    # the shared check order
-```
-
-Finally:
-
-1. Add `.dev-toolkit` to `.prettierignore` (the ESLint preset already ignores it).
+1. Add the peer tooling of the presets you use (see `presets/peers.json`; `doctor` lists what is missing).
 2. Declare the project's closed commit scopes in `commitlint.config.mjs`.
-3. If `CLAUDE.md` already exists, add the line `@.dev-toolkit/presets/claude/rules.md` to it (`doctor` reminds you).
+3. If `CLAUDE.md` already exists, add the line `@node_modules/@antoine-mady/dev-toolkit/presets/claude/rules.md` to it (`doctor` reminds you).
 4. Add the CI steps from [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
+
+Updating is a version bump of the tag in `package.json`, reviewed like any dependency change.
+
+A project that cannot install from GitHub can still **vendor** the toolkit instead; see below.
 
 ## How it reaches a repository
 
-The toolkit is distributed by **vendoring**. `sync` copies `bin/` and `presets/` into the consumer's `.dev-toolkit/` and records the toolkit version and a SHA-256 per file in `.dev-toolkit/lock.json`. Updating a consumer is an ordinary, reviewable commit, for example `chore(repo): sync dev-toolkit 0.3.0`.
+Two modes, same presets and commands:
+
+- **Dependency** (recommended): `npm i -D github:antoine-mady/dev-toolkit#<tag>`. Nothing is copied into the project. See [ADR 0002](docs/adr/0002-install-as-a-dependency.md).
+- **Vendoring**: for a project that cannot install from GitHub. It is also how the toolkit worked while the repository was private ([ADR 0001](docs/adr/0001-credential-free-config-distribution.md)).
+
+Vendoring works as follows. The toolkit is copied by **`sync`**. `sync` copies `bin/` and `presets/` into the consumer's `.dev-toolkit/` and records the toolkit version and a SHA-256 per file in `.dev-toolkit/lock.json`. Updating a consumer is an ordinary, reviewable commit, for example `chore(repo): sync dev-toolkit 0.3.0`.
 
 | Task | Command |
 | --- | --- |
@@ -75,8 +80,9 @@ The reasoning, and the alternatives that were rejected (git submodule, GitHub Pa
 | --- | --- |
 | `validate [--dry-run]` | Runs each available npm script in order and stops at the first failure. Missing scripts are skipped unless `skipMissing` is `false`. |
 | `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the project's `commitlint --from --to`. One command for the CI commit check. |
-| `sync [--init] [--json]` | Vendors the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
-| `sync --check [--json]` | Verifies the vendored files against the lock. Safe to run in CI. |
+| `init [--json]` | Dependency mode: creates the missing thin root files. |
+| `sync [--init] [--json]` | Vendoring mode: copies the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
+| `sync --check [--json]` | Vendoring mode: verifies the vendored files against the lock. Safe to run in CI. In dependency mode it reports that there is nothing to check. |
 | `doctor [--json]` | Lists configured checks, lock and drift status, missing peer packages and missing root files. Fails only on drift. |
 | `--version` | Prints the toolkit version (from the lock when vendored). |
 

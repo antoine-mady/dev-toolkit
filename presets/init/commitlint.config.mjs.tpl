@@ -1,4 +1,4 @@
-import { createCommitlintConfig } from './.dev-toolkit/presets/commitlint.mjs';
+import { createCommitlintConfig } from '{{PRESETS_REF}}/commitlint.mjs';
 
 export default createCommitlintConfig({
   scopes: ['repo'], // closed scope list owned by this project
