@@ -20,7 +20,7 @@ async function readJson(path, fallback) {
   try { raw = await readFile(path, 'utf8'); }
   catch (error) { if (error.code === 'ENOENT') return fallback; throw error; }
   try { return JSON.parse(raw); }
-  catch (error) { throw new Error(`Invalid JSON in ${path}: ${error.message}`); }
+  catch (error) { throw new Error(`Invalid JSON in ${path}: ${error.message}`, { cause: error }); }
 }
 
 function parseConfig(value) {
