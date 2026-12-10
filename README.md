@@ -2,45 +2,66 @@
 
 A small shared CLI for running each project's own development checks in a predictable order.
 
-The toolkit is an **orchestrator**, not a framework or a replacement for project tooling. ESLint, Prettier, TypeScript, tests, builds, dependencies, and application-specific configuration stay in the consuming repository.
+The toolkit is the **single owner of code quality**: it orchestrates validation and ships the shared Prettier, ESLint, commitlint, hook, editorconfig, and Vitest presets. Dependencies, scripts, tests, builds, and application-specific rules stay in the consuming repository.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 20 or newer (the CLI has no third-party runtime dependency)
 - npm
 - A project-root `package.json` with the scripts you want to run
 
 ## Integration without credentials
 
-The recommended integration is to keep this repository as the source of truth and vendor the small CLI file into each consumer repository at `.dev-toolkit/bin/dev-toolkit.js`. This lets GitHub Actions and cloud coding sessions use the same runner without cross-repository access, personal access tokens, or Actions secrets.
+The toolkit is the single owner of code-quality tooling. It reaches consumers by **vendoring**: `dev-toolkit sync` copies the CLI and the shared presets into `.dev-toolkit/` of each consumer and records version and hashes in `.dev-toolkit/lock.json`. No PAT, Actions secret, submodule, private registry, or private checkout is involved. See [ADR 0001](docs/adr/0001-credential-free-config-distribution.md) for the decision and the alternatives that were rejected.
 
-When the CLI changes, update it here, run the tests, then sync the tested `bin/dev-toolkit.js` into each consumer repository. Each project keeps its own `dev-toolkit.config.json`.
+From the root of the consuming project, with this repository checked out next to it:
 
-Run from the root of the consuming project:
+```bash
+node ../dev-toolkit/bin/dev-toolkit.js sync --init   # first time: vendor + create missing thin root files
+node ../dev-toolkit/bin/dev-toolkit.js sync          # later: update vendored files and lock
+```
+
+Then everything else runs from the vendored copy:
 
 ```bash
 node .dev-toolkit/bin/dev-toolkit.js doctor
 node .dev-toolkit/bin/dev-toolkit.js validate
-node .dev-toolkit/bin/dev-toolkit.js validate --dry-run
+node .dev-toolkit/bin/dev-toolkit.js sync --check    # CI: fail on drift
+node .dev-toolkit/bin/dev-toolkit.js commits --from origin/main --to HEAD
 ```
 
-A direct Git dependency install is still possible in environments that already have read access to this private repository, but it is not required for CI or cloud-agent workflows.
+Never edit files under `.dev-toolkit/`; customise through the thin root files below.
 
 ## Commands
 
-- `doctor` lists configured checks and indicates which project scripts exist.
-- `validate` runs each available script sequentially, stopping at the first failure.
-- `validate --dry-run` shows the commands without executing them.
+| Command | Purpose |
+| --- | --- |
+| `validate [--dry-run]` | Runs each available npm script sequentially (default `lint`, `format:check`, `typecheck`, `test`, `build`), stopping at the first failure. Missing scripts are skipped unless `skipMissing: false`. |
+| `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the consumer's `commitlint --from --to`. One command for the CI `commits` job. |
+| `sync [--init] [--json]` | Run from a toolkit checkout. Vendors CLI + presets, writes the lock, prunes removed files. `--init` creates missing thin root files, never overwriting. |
+| `sync --check [--json]` | Works from the vendored copy. Fails on modified, missing, or unmanaged vendored files (and `outdated` when run from a checkout). |
+| `doctor [--json]` | Lists configured checks, lock/drift status, missing peer packages, and missing thin root files. Fails only on drift. |
+| `--version` | Prints the toolkit version (from the lock when vendored). |
 
-The default order is:
+Exit codes: `0` ok, `1` check failed or drift, `2` usage/configuration error. `validate` passes through the failing script's exit code.
 
-1. `lint`
-2. `format:check`
-3. `typecheck`
-4. `test`
-5. `build`
+## Shared presets
 
-Missing scripts are skipped by default. A failed command returns a non-zero exit code.
+All presets live in `presets/` (vendored to `.dev-toolkit/presets/`), are framework-agnostic, and are overridable. Peer tooling is installed by the consumer (`presets/peers.json`; `doctor` reports what is missing).
+
+| Preset | Usage |
+| --- | --- |
+| `prettier.mjs` | `import base from './.dev-toolkit/presets/prettier.mjs'; export default { ...base, printWidth: 120 };` |
+| `eslint.mjs` | `createEslintConfig({ ignores, typeChecked, tsconfigRootDir, rules, globals, overrides })` — ESM + strict TypeScript, no framework rules. `overrides` are flat-config entries appended last, so project rules win. |
+| `commitlint.mjs` | `createCommitlintConfig({ scopes: [...], scopeRequired, types, rules })` — conventional commits, the consumer's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:`, "Generated with …" footers). |
+| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, extra })` |
+| `husky/pre-commit`, `husky/commit-msg` | Hook bodies; the root `.husky/*` files are one-liners that call them. |
+| `editorconfig` | Copied to `.editorconfig` by `sync --init`. |
+| `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`; merge with `mergeConfig`. |
+
+Add `.dev-toolkit` to `.prettierignore`; the ESLint preset already ignores it.
+
+Project-specific rules (closed commit scopes, workspace rules, framework overrides) stay in the consumer's thin files, never in this repository.
 
 ## Configuration
 
@@ -56,7 +77,7 @@ Create `dev-toolkit.config.json` in the project root if the defaults do not fit:
 - `checks`: ordered list of npm script names to run.
 - `skipMissing`: when `false`, validation fails before running anything if a configured script is absent.
 
-The configuration is intentionally small. Define the actual commands in the project's `package.json`; do not duplicate lint/test configuration in this repository.
+The configuration is intentionally small. Define the actual commands in the project's `package.json`. `validate --changed` and per-workspace filtering are intentionally not provided; use workspace-aware npm scripts.
 
 ## GitHub Actions
 
@@ -82,7 +103,7 @@ The test suite uses Node's built-in test runner and temporary fixture projects; 
 - The consuming project owns its scripts, dependencies, tests, and build.
 - CI remains the authoritative merge gate.
 - Compatibility matrices and deployment workflows remain application-specific.
-- Pin and synchronize the shared CLI intentionally.
+- Pin and synchronize the shared CLI and presets intentionally (`sync`, reviewed as a commit).
 
 ## License
 
