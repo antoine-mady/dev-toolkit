@@ -1,0 +1,6 @@
+{
+  "prettier": ["prettier"],
+  "eslint": ["eslint", "@eslint/js", "typescript-eslint", "eslint-config-prettier"],
+  "commitlint": ["@commitlint/cli", "@commitlint/config-conventional"],
+  "lint-staged": ["lint-staged", "husky"]
+}
