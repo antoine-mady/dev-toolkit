@@ -1,0 +1,1 @@
+sh {{PRESETS_DIR}}/husky/commit-msg "$1"
