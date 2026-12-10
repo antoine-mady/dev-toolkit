@@ -1,71 +1,106 @@
-# @antoine-mady/dev-toolkit
+# dev-toolkit
 
-A small shared CLI for running each project's own development checks in a predictable order.
+Single owner of code quality for the `antoine-mady` repositories: one validation runner, one set of shared lint, format, commit and hook presets, and one way to keep every repository in sync with them.
 
-The toolkit is the **single owner of code quality**: it orchestrates validation and ships the shared Prettier, ESLint, commitlint, hook, editorconfig, and Vitest presets. Dependencies, scripts, tests, builds, and application-specific rules stay in the consuming repository.
+- **Validation runner**: runs each project's own checks (`lint`, `format:check`, `typecheck`, `test`, `build`) in a fixed order.
+- **Shared presets**: Prettier, ESLint, commitlint, lint-staged, husky, editorconfig and Vitest, framework-agnostic and overridable.
+- **Commit policy**: Conventional Commits with a per-project closed scope list, and a rule that rejects tool-attribution trailers.
+- **Credential-free distribution**: consumers vendor the toolkit into `.dev-toolkit/`; no token, secret, submodule or private registry is needed.
+
+Dependencies, scripts, tests, builds and application-specific rules stay in the consuming repository.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [How it reaches a repository](#how-it-reaches-a-repository)
+- [Commands](#commands)
+- [Shared presets](#shared-presets)
+- [Configuration](#configuration)
+- [Continuous integration](#continuous-integration)
+- [Agent instructions](#agent-instructions)
+- [Development](#development)
+- [Design boundaries](#design-boundaries)
 
 ## Requirements
 
-- Node.js 20 or newer (the CLI has no third-party runtime dependency)
-- npm
-- A project-root `package.json` with the scripts you want to run
+- Node.js 20 or newer. The CLI has no third-party runtime dependency.
+- npm, and a `package.json` at the root of the consuming project with the scripts to run.
+- The peer tooling of each preset you use (see `presets/peers.json`): the consumer installs it, `doctor` reports what is missing.
 
-## Integration without credentials
-
-The toolkit is the single owner of code-quality tooling. It reaches consumers by **vendoring**: `dev-toolkit sync` copies the CLI and the shared presets into `.dev-toolkit/` of each consumer and records version and hashes in `.dev-toolkit/lock.json`. No PAT, Actions secret, submodule, private registry, or private checkout is involved. See [ADR 0001](docs/adr/0001-credential-free-config-distribution.md) for the decision and the alternatives that were rejected.
+## Quick start
 
 From the root of the consuming project, with this repository checked out next to it:
 
 ```bash
-node ../dev-toolkit/bin/dev-toolkit.js sync --init   # first time: vendor + create missing thin root files
-node ../dev-toolkit/bin/dev-toolkit.js sync          # later: update vendored files and lock
+node ../dev-toolkit/bin/dev-toolkit.js sync --init
 ```
 
-Then everything else runs from the vendored copy:
+This vendors the CLI and presets into `.dev-toolkit/`, writes `.dev-toolkit/lock.json`, and creates any missing thin root files (`eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`). Existing files are never overwritten.
+
+Then, from the vendored copy:
 
 ```bash
-node .dev-toolkit/bin/dev-toolkit.js doctor
-node .dev-toolkit/bin/dev-toolkit.js validate
-node .dev-toolkit/bin/dev-toolkit.js sync --check    # CI: fail on drift
-node .dev-toolkit/bin/dev-toolkit.js commits --from origin/main --to HEAD
+node .dev-toolkit/bin/dev-toolkit.js doctor      # checks, drift, missing peers
+node .dev-toolkit/bin/dev-toolkit.js validate    # the shared check order
 ```
 
-Never edit files under `.dev-toolkit/`; customise through the thin root files below.
+Finally:
+
+1. Add `.dev-toolkit` to `.prettierignore` (the ESLint preset already ignores it).
+2. Declare the project's closed commit scopes in `commitlint.config.mjs`.
+3. Add the CI steps from [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
+
+## How it reaches a repository
+
+The toolkit is distributed by **vendoring**. `sync` copies `bin/` and `presets/` into the consumer's `.dev-toolkit/` and records the toolkit version and a SHA-256 per file in `.dev-toolkit/lock.json`. Updating a consumer is an ordinary, reviewable commit, for example `chore(repo): sync dev-toolkit 0.3.0`.
+
+| Task | Command |
+| --- | --- |
+| First setup | `node ../dev-toolkit/bin/dev-toolkit.js sync --init` |
+| Update to a newer toolkit | `node ../dev-toolkit/bin/dev-toolkit.js sync` |
+| Detect hand edits in CI | `node .dev-toolkit/bin/dev-toolkit.js sync --check` |
+
+`sync` runs from a toolkit checkout because the CLI has no credentials to fetch one. `sync --check` needs no checkout: it compares the vendored files with the lock and fails on modified, missing or unmanaged files. Run from a checkout it also reports an outdated lock.
+
+Never edit files under `.dev-toolkit/`. Shared rules change here; project rules go in the thin root files.
+
+The reasoning, and the alternatives that were rejected (git submodule, GitHub Packages, copy-paste, reusable workflow), are in [ADR 0001](docs/adr/0001-credential-free-config-distribution.md).
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `validate [--dry-run]` | Runs each available npm script sequentially (default `lint`, `format:check`, `typecheck`, `test`, `build`), stopping at the first failure. Missing scripts are skipped unless `skipMissing: false`. |
-| `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the consumer's `commitlint --from --to`. One command for the CI `commits` job. |
-| `sync [--init] [--json]` | Run from a toolkit checkout. Vendors CLI + presets, writes the lock, prunes removed files. `--init` creates missing thin root files, never overwriting. |
-| `sync --check [--json]` | Works from the vendored copy. Fails on modified, missing, or unmanaged vendored files (and `outdated` when run from a checkout). |
-| `doctor [--json]` | Lists configured checks, lock/drift status, missing peer packages, and missing thin root files. Fails only on drift. |
+| `validate [--dry-run]` | Runs each available npm script in order and stops at the first failure. Missing scripts are skipped unless `skipMissing` is `false`. |
+| `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the project's `commitlint --from --to`. One command for the CI commit check. |
+| `sync [--init] [--json]` | Vendors the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
+| `sync --check [--json]` | Verifies the vendored files against the lock. Safe to run in CI. |
+| `doctor [--json]` | Lists configured checks, lock and drift status, missing peer packages and missing root files. Fails only on drift. |
 | `--version` | Prints the toolkit version (from the lock when vendored). |
 
-Exit codes: `0` ok, `1` check failed or drift, `2` usage/configuration error. `validate` passes through the failing script's exit code.
+Default check order: `lint`, `format:check`, `typecheck`, `test`, `build`.
+
+Exit codes: `0` success, `1` check failed or drift detected, `2` usage or configuration error. `validate` returns the exit code of the script that failed.
 
 ## Shared presets
 
-All presets live in `presets/` (vendored to `.dev-toolkit/presets/`), are framework-agnostic, and are overridable. Peer tooling is installed by the consumer (`presets/peers.json`; `doctor` reports what is missing).
+Presets live in `presets/` and are vendored to `.dev-toolkit/presets/`. Each is framework-agnostic and overridable from the consumer's thin root file.
 
 | Preset | Usage |
 | --- | --- |
 | `prettier.mjs` | `import base from './.dev-toolkit/presets/prettier.mjs'; export default { ...base, printWidth: 120 };` |
-| `eslint.mjs` | `createEslintConfig({ typescript, ignores, tsconfigRootDir, rules, globals, overrides })` — ESM + TypeScript, no framework rules. `typescript` selects the typescript-eslint preset (`strict` by default; `recommended`, `recommended-type-checked`, `strict-type-checked`), so a consumer adopts the strictness it already passes, visibly. `overrides` are flat-config entries appended last, so project rules win. Needs ESLint ≥ 9.22. |
-| `commitlint.mjs` | `createCommitlintConfig({ scopes: [...], scopeRequired, types, rules })` — conventional commits, the consumer's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:`, "Generated with …" footers). |
-| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })` (glob overrides) |
-| `husky/pre-commit`, `husky/commit-msg` | Hook bodies; the root `.husky/*` files are one-liners that call them. |
+| `eslint.mjs` | `createEslintConfig({ typescript, ignores, tsconfigRootDir, rules, globals, overrides })`. ESM and TypeScript, no framework rules. `typescript` selects the typescript-eslint preset: `strict` (default), `recommended`, `recommended-type-checked` or `strict-type-checked`. `overrides` are flat-config entries appended last, so project rules win. Requires ESLint 9.22 or newer. |
+| `commitlint.mjs` | `createCommitlintConfig({ scopes, scopeRequired, types, rules })`. Conventional Commits, the project's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:` and "Generated with …" footers). |
+| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })`; `code` and `data` override the file globs. |
+| `husky/pre-commit`, `husky/commit-msg` | Hook bodies. The root `.husky/*` files are one-line wrappers around them. |
 | `editorconfig` | Copied to `.editorconfig` by `sync --init`. |
-| `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`; merge with `mergeConfig`. |
+| `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`, to merge with `mergeConfig`. |
 
-Add `.dev-toolkit` to `.prettierignore`; the ESLint preset already ignores it.
-
-Project-specific rules (closed commit scopes, workspace rules, framework overrides) stay in the consumer's thin files, never in this repository.
+Project-specific rules (closed commit scopes, workspace rules, framework overrides) stay in the consumer's thin files and never enter this repository.
 
 ## Configuration
 
-Create `dev-toolkit.config.json` in the project root if the defaults do not fit:
+`dev-toolkit.config.json` at the project root is optional:
 
 ```json
 {
@@ -74,20 +109,27 @@ Create `dev-toolkit.config.json` in the project root if the defaults do not fit:
 }
 ```
 
-- `checks`: ordered list of npm script names to run.
-- `skipMissing`: when `false`, validation fails before running anything if a configured script is absent.
+| Key | Meaning |
+| --- | --- |
+| `checks` | Ordered list of npm script names that `validate` runs. |
+| `skipMissing` | When `false`, `validate` fails before running anything if a listed script is not defined. |
 
-The configuration is intentionally small. Define the actual commands in the project's `package.json`. `validate --changed` and per-workspace filtering are intentionally not provided; use workspace-aware npm scripts.
+The commands themselves are defined in the project's `package.json`. There is deliberately no `--changed` or per-workspace filter: use workspace-aware npm scripts.
 
-## GitHub Actions
+## Continuous integration
 
-Keep a required PR workflow in every application repository. The vendored CLI runs locally from the checkout, so no additional checkout, token, or secret is needed.
+Keep a required pull-request workflow in every repository. The vendored CLI runs from the checkout, so no extra checkout, token or secret is needed. A minimal pair of steps:
 
-Keep dependency installation, environment setup, database migrations, compatibility matrices, and deployment in the application workflow.
+```yaml
+- run: node .dev-toolkit/bin/dev-toolkit.js sync --check
+- run: node .dev-toolkit/bin/dev-toolkit.js validate
+```
 
-## Claude Code
+Dependency installation, environment setup, migrations, compatibility matrices and deployment stay in the application's workflow. The full template, including the commit-message job, is in [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
 
-Copy or adapt [templates/CLAUDE.md](templates/CLAUDE.md) into the consuming project's instructions. Claude Code should run focused tests for changed behavior and the shared validation command when appropriate, then report exactly what ran.
+## Agent instructions
+
+[templates/CLAUDE.md](templates/CLAUDE.md) is a ready-to-adapt block for a project's coding-agent instructions: which toolkit commands to run before declaring a task done, the commit rules, and the rule never to edit `.dev-toolkit/`.
 
 ## Development
 
@@ -95,16 +137,27 @@ Copy or adapt [templates/CLAUDE.md](templates/CLAUDE.md) into the consuming proj
 npm test
 ```
 
-The test suite uses Node's built-in test runner and temporary fixture projects; no third-party test dependency is required.
+Tests use Node's built-in runner and temporary fixture projects, including real git repositories for `commits`; there is no third-party test dependency. CI runs them on Node 20, 22 and 24.
+
+Repository layout:
+
+| Path | Content |
+| --- | --- |
+| `bin/dev-toolkit.js` | The CLI, a single file with no dependencies. |
+| `presets/` | Shared configuration, vendored as-is into consumers. |
+| `presets/init/` | Templates for the thin root files created by `sync --init`. |
+| `templates/` | CI and agent-instruction templates, copied by hand. |
+| `docs/adr/` | Architecture decision records. |
+| `test/` | Test suites. |
 
 ## Design boundaries
 
-- No app dependencies or framework-specific runtime assumptions.
-- The consuming project owns its scripts, dependencies, tests, and build.
+- No application dependency and no framework-specific assumption in the core.
+- The consuming project owns its scripts, dependencies, tests and build.
 - CI remains the authoritative merge gate.
-- Compatibility matrices and deployment workflows remain application-specific.
-- Pin and synchronize the shared CLI and presets intentionally (`sync`, reviewed as a commit).
+- Compatibility matrices and deployment stay application-specific.
+- The toolkit is updated deliberately: `sync`, reviewed as a commit.
 
 ## License
 
-UNLICENSED — private internal tooling.
+UNLICENSED. Private internal tooling.
