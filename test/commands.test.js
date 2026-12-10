@@ -279,3 +279,16 @@ test('an existing CLAUDE.md is never edited; doctor and sync point out the missi
   assert.equal(doctor.status, 0);
   assert.match(doctor.stdout, /does not import/);
 });
+
+test('--init and doctor accept an existing config under another extension', async (t) => {
+  const p = await project();
+  t.after(p.cleanup);
+  await writeFile(join(p.cwd, 'eslint.config.js'), '// mine\n');
+  await writeFile(join(p.cwd, '.prettierrc.json'), '{}\n');
+  const out = JSON.parse(p.sync('--init', '--json').stdout);
+  assert.ok(!out.created.includes('eslint.config.mjs'));
+  assert.ok(!out.created.includes('prettier.config.mjs'));
+  await assert.rejects(readFile(join(p.cwd, 'eslint.config.mjs')));
+  const files = JSON.parse(p.vendored('doctor', '--json').stdout).rootFiles;
+  assert.equal(files.find((f) => f.name === 'eslint.config.mjs').present, true);
+});

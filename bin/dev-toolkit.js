@@ -135,6 +135,14 @@ const INIT_FILES = {
   '.claude/skills/validate/SKILL.md': 'presets/claude/skills/validate/SKILL.md',
   'CLAUDE.md': 'presets/init/CLAUDE.md.tpl',
 };
+// A thin root file counts as present under any extension the tool itself would load.
+const ALIASES = {
+  'prettier.config.mjs': ['prettier.config.js', 'prettier.config.cjs', '.prettierrc', '.prettierrc.json', '.prettierrc.js', '.prettierrc.mjs', '.prettierrc.yaml', '.prettierrc.yml'],
+  'eslint.config.mjs': ['eslint.config.js', 'eslint.config.cjs', 'eslint.config.ts', 'eslint.config.mts'],
+  'commitlint.config.mjs': ['commitlint.config.js', 'commitlint.config.cjs', 'commitlint.config.ts', '.commitlintrc', '.commitlintrc.json', '.commitlintrc.js'],
+  'lint-staged.config.mjs': ['lint-staged.config.js', 'lint-staged.config.cjs', '.lintstagedrc', '.lintstagedrc.json', '.lintstagedrc.js', '.lintstagedrc.mjs'],
+};
+const hasRootFile = (name) => [name, ...(ALIASES[name] ?? [])].some((file) => existsSync(resolve(root, file)));
 const CLAUDE_IMPORT = '@.dev-toolkit/presets/claude/rules.md';
 
 async function syncCommand(argv) {
@@ -166,7 +174,7 @@ async function syncCommand(argv) {
   if (opts.init) {
     for (const [dest, src] of Object.entries(INIT_FILES)) {
       const target = resolve(root, dest);
-      if (await exists(target)) continue;
+      if (hasRootFile(dest)) continue;
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, await readFile(join(selfRoot, src)));
       if (dest.startsWith('.husky/')) await chmod(target, 0o755);
@@ -247,7 +255,7 @@ async function doctorCommand(argv) {
       if (absent.length) peers[preset] = absent;
     }
   }
-  const rootFiles = Object.keys(INIT_FILES).map((name) => ({ name, present: existsSync(resolve(root, name)) }));
+  const rootFiles = Object.keys(INIT_FILES).map((name) => ({ name, present: hasRootFile(name) }));
   const drift = sync.modified.length + sync.missing.length + sync.extra.length > 0;
   const ok = !drift;
   const claudeImport = await hasClaudeImport();
