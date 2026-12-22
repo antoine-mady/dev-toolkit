@@ -137,6 +137,11 @@ const INIT_FILES = {
   '.editorconfig': 'presets/editorconfig',
   '.husky/pre-commit': 'presets/init/husky-pre-commit',
   '.husky/commit-msg': 'presets/init/husky-commit-msg',
+  '.husky/pre-push': 'presets/init/husky-pre-push',
+  '.npmrc': 'presets/init/npmrc',
+  '.nvmrc': 'presets/init/nvmrc',
+  '.prettierignore': 'presets/init/prettierignore',
+  '.claude/settings.json': 'presets/init/claude-settings.json',
   '.claude/skills/validate/SKILL.md': 'presets/claude/skills/validate/SKILL.md',
   'CLAUDE.md': 'presets/init/CLAUDE.md.tpl',
 };
@@ -161,7 +166,48 @@ async function writeInitFiles() {
     if (dest.startsWith('.husky/')) await chmod(target, 0o755);
     created.push(dest);
   }
+  if (await addPrepareScript()) created.push('package.json: "prepare": "husky"');
   return created;
+}
+
+/** husky only activates the hooks when `prepare` runs it. An existing `prepare` is left alone: `findGaps` reports it. */
+async function addPrepareScript() {
+  const path = resolve(root, 'package.json');
+  const pkg = await readJson(path, null);
+  if (!pkg || pkg.scripts?.prepare) return false;
+  const indent = (await readFile(path, 'utf8')).match(/^[ \t]+(?=")/m)?.[0] ?? 2;
+  pkg.scripts = { ...pkg.scripts, prepare: 'husky' };
+  await writeFile(path, `${JSON.stringify(pkg, null, indent)}\n`);
+  return true;
+}
+
+/** Undefined outside a git repository. husky 9 points `core.hooksPath` at `.husky/_`. */
+function hooksActive() {
+  const gitOutput = (...argv) => spawnSync('git', argv, { cwd: root, encoding: 'utf8' });
+  if (gitOutput('rev-parse', '--git-dir').status !== 0) return undefined;
+  return /(^|\/)\.husky(\/_)?\/?$/.test(gitOutput('config', '--get', 'core.hooksPath').stdout.trim());
+}
+
+/** What `init` cannot write because the file already belongs to the project, or what remains to be run. */
+async function findGaps() {
+  const gaps = [];
+  const pkg = await readJson(resolve(root, 'package.json'), {});
+  const settings = await readJson(resolve(root, '.claude/settings.json'), {});
+  const npmrc = await readFile(resolve(root, '.npmrc'), 'utf8').catch(() => '');
+  if (!/\bhusky\b/.test(pkg.scripts?.prepare ?? '')) {
+    gaps.push('the "prepare" script does not run husky: git hooks are not installed by `npm install`');
+  } else if (hooksActive() === false) gaps.push('git hooks are not active: run `npm run prepare`');
+  if (!pkg.engines?.node) gaps.push('package.json has no "engines.node": no Node version is required');
+  if (DEPENDENCY && !/^\s*allow-git\s*=\s*(root|all)\s*$/m.test(npmrc)) {
+    gaps.push('.npmrc does not set `allow-git=root`: npm 12 refuses to install the toolkit');
+  }
+  if (settings.attribution?.commit !== '' || settings.attribution?.pr !== '') {
+    gaps.push('.claude/settings.json does not turn attribution off (`"attribution": { "commit": "", "pr": "", "sessionUrl": false }`)');
+  }
+  if (!(await hasClaudeImport())) {
+    gaps.push(`CLAUDE.md does not import the shared agent rules: add the line \`${CLAUDE_IMPORT}\``);
+  }
+  return gaps;
 }
 
 async function syncCommand(argv) {
@@ -194,12 +240,13 @@ async function syncCommand(argv) {
 
   const created = opts.init ? await writeInitFiles() : [];
   const claudeImport = await hasClaudeImport();
-  const result = { version: lock.version, files: rels.length, removed, created, claudeImport };
+  const gaps = await findGaps();
+  const result = { version: lock.version, files: rels.length, removed, created, claudeImport, gaps };
   if (opts.json) print(result);
   else {
     console.log(`Synced dev-toolkit ${lock.version}: ${rels.length} files, ${removed.length} removed`);
     for (const dest of created) console.log(`  created ${dest}`);
-    if (!claudeImport) console.log(`  note: add the line \`${CLAUDE_IMPORT}\` to CLAUDE.md to load the shared agent rules`);
+    for (const gap of gaps) console.log(`  to do: ${gap}`);
   }
 }
 
@@ -213,11 +260,12 @@ async function initCommand(argv) {
   if (!DEPENDENCY) throw new Error('init is for projects that install the toolkit as a dependency; vendored projects use `sync --init`.');
   const created = await writeInitFiles();
   const claudeImport = await hasClaudeImport();
-  if (opts.json) print({ version: await toolkitVersion(), created, claudeImport });
+  const gaps = await findGaps();
+  if (opts.json) print({ version: await toolkitVersion(), created, claudeImport, gaps });
   else {
     for (const dest of created) console.log(`created ${dest}`);
     if (!created.length) console.log('nothing to create: every root file already exists');
-    if (!claudeImport) console.log(`note: add the line \`${CLAUDE_IMPORT}\` to CLAUDE.md to load the shared agent rules`);
+    for (const gap of gaps) console.log(`to do: ${gap}`);
   }
 }
 
@@ -291,7 +339,8 @@ async function doctorCommand(argv) {
   const drift = sync.modified.length + sync.missing.length + sync.extra.length > 0;
   const ok = !drift;
   const claudeImport = await hasClaudeImport();
-  if (opts.json) print({ ok, checks, sync, missingPeers: peers, rootFiles, claudeImport });
+  const gaps = await findGaps();
+  if (opts.json) print({ ok, checks, sync, missingPeers: peers, rootFiles, claudeImport, gaps });
   else {
     for (const { name, defined } of checks) console.log(`${defined ? '✓' : '–'} ${name}${defined ? '' : ' (not defined)'}`);
     if (!lock && !DEPENDENCY) console.log('– presets: not synced (no .dev-toolkit/lock.json)');
@@ -302,7 +351,7 @@ async function doctorCommand(argv) {
       for (const rel of sync.extra) console.log(`    unmanaged: ${rel}`);
       for (const [preset, names] of Object.entries(peers)) console.log(`– peers for ${preset} not installed: ${names.join(', ')}`);
       for (const { name, present } of rootFiles) if (!present) console.log(`– ${name} not present (dev-toolkit ${DEPENDENCY ? 'init' : 'sync --init'} creates it)`);
-      if (!claudeImport) console.log(`– CLAUDE.md does not import ${CLAUDE_IMPORT} (shared agent rules not loaded)`);
+      for (const gap of gaps) console.log(`– ${gap}`);
     }
   }
   process.exitCode = ok ? 0 : 1;
@@ -380,7 +429,7 @@ function usage() {
   dev-toolkit commits --from <rev> [--to <rev>] [--trailers-only] [--json]
   dev-toolkit sync [--init] [--json]     (run from a toolkit checkout, in the consumer root)
   dev-toolkit sync --check [--json]      (fails on drift; safe to run in CI)
-  dev-toolkit init [--json]              (dependency install: create missing root files)
+  dev-toolkit init [--json]              (dependency install: create missing root files, activate the hooks)
   dev-toolkit doctor [--json]
   dev-toolkit --version | --help
 

@@ -9,16 +9,12 @@
 
 ## Quality tooling
 
-1. `.npmrc`: add `allow-git=root` (npm 12 refuses git dependencies otherwise).
-2. `npm i -D github:antoine-mady/dev-toolkit#<latest tag>`, then the peer tooling `npx dev-toolkit doctor` lists.
-3. `npx dev-toolkit init` creates the thin root files. Adapt them:
-   - `prettier.config.mjs`: `{ ...base, semi: false, trailingComma: 'es5', quoteProps: 'consistent' }`, the house style the preset's defaults do not carry;
-   - `commitlint.config.mjs`: the closed scope list (one per workspace, plus `repo` and `deps`) and `'header-max-length': [2, 'always', 72]`;
-   - `eslint.config.mjs`: the generated folders in `ignores`.
-4. Define the scripts `lint`, `format:check`, `typecheck`, `test` and `build` at the root; they are what `validate` runs.
-5. Decide where the whole validation runs (a `pre-push` hook, CI, or both) and write it in `AGENTS.md`.
-6. Turn off the platform's attribution in `.claude/settings.json`:
-   `{ "attribution": { "commit": "", "pr": "", "sessionUrl": false } }`
+1. `npm i -D --allow-git=root github:antoine-mady/dev-toolkit#<latest tag>` (npm 12 refuses git dependencies without the flag; `init` then writes it in `.npmrc`).
+2. `npx dev-toolkit init` creates the thin root files, the git hooks and the Claude settings, in the house style, and lists what is left to do. Do it, then install the peer tooling `npx dev-toolkit doctor` lists.
+3. Adapt the files to the project: the closed scope list in `commitlint.config.mjs` (one per workspace, plus `repo` and `deps`), the generated folders in `eslint.config.mjs` and `.prettierignore`.
+4. Define the scripts `lint`, `format:check`, `typecheck`, `test` and `build` at the root; they are what `validate`, and so the `pre-push` hook, runs.
+5. Run `npm run prepare`, then `npx dev-toolkit doctor` again: nothing should be left.
+6. If CI also runs the validation, write in `AGENTS.md` which of the two is the reference.
 
 ## Agent instructions
 
