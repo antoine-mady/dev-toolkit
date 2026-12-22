@@ -4,8 +4,8 @@
 export function createLintStagedConfig({
   eslint = true,
   prettier = true,
-  code = '*.{ts,tsx,js,jsx,mjs,cjs}',
-  data = '*.{json,md,yml,yaml,css}',
+  code = '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
+  data = '*.{json,yml,yaml,css}', // Markdown is prose, wrapped by hand
   extra = {},
 } = {}) {
   return {

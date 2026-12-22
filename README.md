@@ -4,7 +4,7 @@ Single owner of code quality for the `antoine-mady` repositories: one validation
 
 - **Validation runner**: runs each project's own checks (`lint`, `format:check`, `typecheck`, `test`, `build`) in a fixed order.
 - **Shared presets**: Prettier, ESLint, commitlint, lint-staged, husky, editorconfig and Vitest, framework-agnostic and overridable.
-- **Agent rules**: a short set of code-quality rules for coding agents, imported by the project's `CLAUDE.md`, plus a `validate` skill.
+- **Agent rules**: the development standards of the projects, as a [Claude Code plugin](#claude-code-plugin) installed once for every project, and as a file a project's `CLAUDE.md` can import.
 - **Commit policy**: Conventional Commits with a per-project closed scope list, and a rule that rejects tool-attribution trailers.
 - **Credential-free distribution**: consumers vendor the toolkit into `.dev-toolkit/`; no token, secret, submodule or private registry is needed.
 
@@ -19,7 +19,8 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 - [Shared presets](#shared-presets)
 - [Configuration](#configuration)
 - [Continuous integration](#continuous-integration)
-- [Agent rules](#agent-rules)
+- [Claude Code plugin](#claude-code-plugin)
+- [Agent rules in a project](#agent-rules-in-a-project)
 - [Development](#development)
 - [Design boundaries](#design-boundaries)
 
@@ -34,19 +35,20 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D github:antoine-mady/dev-toolkit#0.1.0     # pin a tag; add the peer tooling you use
+npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.2.0   # pin a tag; npm 12 needs the flag this first time
 npx dev-toolkit init                                 # creates the missing thin root files
-npx dev-toolkit doctor                               # checks, missing peers, missing files
+npx dev-toolkit doctor                               # checks, missing peers and files, what is left to do
+npm run prepare                                      # activates the git hooks (needs husky; `npm install` does it later)
 npx dev-toolkit validate                             # the shared check order
 ```
 
-`init` creates `eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.husky/*`, `CLAUDE.md` and `.claude/skills/validate/SKILL.md`, each only when it does not already exist (under any extension). The root files import the presets from `@antoine-mady/dev-toolkit/presets/...`.
+`init` creates `eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.prettierignore`, `.npmrc`, `.nvmrc`, `.husky/*` (`pre-commit`, `commit-msg`, `pre-push`), `.claude/settings.json` (attribution off), `.claude/skills/validate/SKILL.md` and `CLAUDE.md`, each only when it does not already exist (under any extension). It adds `"prepare": "husky"` to `package.json` when there is no `prepare` script. It never edits another existing file: it lists what they miss, and so does `doctor`. The root files import the presets from `@antoine-mady/dev-toolkit/presets/...`.
 
 Then:
 
 1. Add the peer tooling of the presets you use (see `presets/peers.json`; `doctor` lists what is missing).
 2. Declare the project's closed commit scopes in `commitlint.config.mjs`.
-3. If `CLAUDE.md` already exists, add the line `@node_modules/@antoine-mady/dev-toolkit/presets/claude/rules.md` to it (`doctor` reminds you).
+3. Do what `init` lists as "to do": files that already existed (`CLAUDE.md`, `.npmrc`, `.claude/settings.json`, a `prepare` script) are yours to complete.
 4. Add the CI steps from [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
 
 Updating is a version bump of the tag in `package.json`, reviewed like any dependency change.
@@ -80,10 +82,10 @@ The reasoning, and the alternatives that were rejected (git submodule, GitHub Pa
 | --- | --- |
 | `validate [--dry-run]` | Runs each available npm script in order and stops at the first failure. Missing scripts are skipped unless `skipMissing` is `false`. |
 | `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the project's `commitlint --from --to`. One command for the CI commit check. |
-| `init [--json]` | Dependency mode: creates the missing thin root files. |
+| `init [--json]` | Dependency mode: creates the missing thin root files, adds the `prepare` script, and lists what is left to do. |
 | `sync [--init] [--json]` | Vendoring mode: copies the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
 | `sync --check [--json]` | Vendoring mode: verifies the vendored files against the lock. Safe to run in CI. In dependency mode it reports that there is nothing to check. |
-| `doctor [--json]` | Lists configured checks, lock and drift status, missing peer packages and missing root files. Fails only on drift. |
+| `doctor [--json]` | Lists configured checks, lock and drift status, missing peer packages, missing root files, and what keeps the setup from working (inactive git hooks, attribution not turned off…). Fails only on drift. |
 | `--version` | Prints the toolkit version (from the lock when vendored). |
 
 Default check order: `lint`, `format:check`, `typecheck`, `test`, `build`.
@@ -96,11 +98,11 @@ Presets live in `presets/` and are vendored to `.dev-toolkit/presets/`. Each is 
 
 | Preset | Usage |
 | --- | --- |
-| `prettier.mjs` | `import base from './.dev-toolkit/presets/prettier.mjs'; export default { ...base, printWidth: 120 };` |
+| `prettier.mjs` | No semicolons, single quotes, `es5` trailing commas, consistent quoted properties, 100 columns. `import base from './.dev-toolkit/presets/prettier.mjs'; export default { ...base, printWidth: 120 };` |
 | `eslint.mjs` | `createEslintConfig({ typescript, ignores, tsconfigRootDir, rules, globals, overrides })`. ESM and TypeScript, no framework rules. `typescript` selects the typescript-eslint preset: `strict` (default), `recommended`, `recommended-type-checked` or `strict-type-checked`. `overrides` are flat-config entries appended last, so project rules win. Requires ESLint 9.22 or newer. |
-| `commitlint.mjs` | `createCommitlintConfig({ scopes, scopeRequired, types, rules })`. Conventional Commits, the project's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:` and "Generated with …" footers). |
-| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })`; `code` and `data` override the file globs. |
-| `husky/pre-commit`, `husky/commit-msg` | Hook bodies. The root `.husky/*` files are one-line wrappers around them. |
+| `commitlint.mjs` | `createCommitlintConfig({ scopes, scopeRequired, types, rules })`. Conventional Commits, a 72-character header, the project's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:` and "Generated with …" footers). |
+| `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })`; `code` and `data` override the file globs. Markdown is left out: it is wrapped by hand. |
+| `husky/pre-commit`, `husky/commit-msg`, `husky/pre-push` | Hook bodies; `pre-push` runs `validate`. The root `.husky/*` files are one-line wrappers around them. |
 | `editorconfig` | Copied to `.editorconfig` by `sync --init`. |
 | `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`, to merge with `mergeConfig`. |
 
@@ -135,17 +137,48 @@ Keep a required pull-request workflow in every repository. The vendored CLI runs
 
 Dependency installation, environment setup, migrations, compatibility matrices and deployment stay in the application's workflow. The full template, including the commit-message job, is in [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
 
-## Agent rules
+## Claude Code plugin
 
-`presets/claude/rules.md` holds the code-quality rules a coding agent should follow in any project: which toolkit commands to run before declaring a task done, never weaken a rule to get green, commit conventions (no tool-attribution trailers), never edit `.dev-toolkit/`, open pull requests only when asked. It is vendored with the rest and loaded by one line in the project's `CLAUDE.md`:
+`presets/claude/` is a Claude Code plugin. Installed once at user level, it applies the standards in every project, including those that do not use the toolkit yet:
 
-```md
-@.dev-toolkit/presets/claude/rules.md
+| Part | Role |
+| --- | --- |
+| `rules.md` | The core rules: language, code, validation, commits, no tool attribution. |
+| `hooks/hooks.json` | Adds `rules.md` to the context of every session, so the rules do not depend on Claude choosing to load a skill. |
+| `skills/dev-standards` | The detail, loaded when there is code to write or review: TypeScript, tests, web applications, new projects. |
+| `skills/validate` | Runs the project's checks and reports the result. |
+
+On a computer, for all projects:
+
+```bash
+claude plugin install dev-toolkit --marketplace antoine-mady/dev-toolkit
 ```
 
-`sync --init` creates `CLAUDE.md` with that line when the file does not exist and never edits an existing one; `doctor` reports a missing import. The rules state that the project's own rules win over them, and they stay generic: project invariants, scopes and framework notes belong in the project's `AGENTS.md`.
+To update after a release:
 
-`sync --init` also creates the `validate` skill (`.claude/skills/validate/SKILL.md`) that runs `sync --check`, `validate` and `commits` and reports the result. Skills must live in the project's `.claude/` directory, so it is copied once and then owned by the project.
+```bash
+claude plugin marketplace update antoine-mady
+```
+
+```bash
+claude plugin update dev-toolkit@antoine-mady
+```
+
+Cloud sessions (claude.ai/code) do not read what is installed on a computer: the plugin has to be saved to the claude.ai account. Ask Claude, in a session that has this repository, to save `presets/claude` to your account, and again after each release.
+
+The rules of a project always win over these. To change a standard, edit it here, bump the version in `package.json` **and** `presets/claude/.claude-plugin/plugin.json` (a test keeps them equal; an unchanged version is not seen as an update), then release a tag. The reasoning is in [ADR 0003](docs/adr/0003-standards-as-a-claude-code-plugin.md).
+
+## Agent rules in a project
+
+A project can also import `rules.md` from its `CLAUDE.md`, for the people and sessions that do not have the plugin:
+
+```md
+@node_modules/@antoine-mady/dev-toolkit/presets/claude/rules.md
+```
+
+`init` creates `CLAUDE.md` with that line when the file does not exist and never edits an existing one; `doctor` reports a missing import. (Vendored projects: `sync --init`, and `@.dev-toolkit/presets/claude/rules.md`.) The rules stay generic: invariants, scopes and framework notes belong in the project's `AGENTS.md`.
+
+`init` also copies the `validate` skill to `.claude/skills/validate/SKILL.md`; the project owns that copy.
 
 These rules guide the agent; they do not enforce anything. Enforcement stays in the hooks and in CI.
 
@@ -165,8 +198,9 @@ Repository layout:
 | --- | --- |
 | `bin/dev-toolkit.js` | The CLI, a single file with no dependencies. |
 | `presets/` | Shared configuration, vendored as-is into consumers. |
-| `presets/init/` | Templates for the thin root files created by `sync --init`. |
-| `presets/claude/` | Shared agent rules and the `validate` skill. |
+| `presets/init/` | Templates for the thin root files created by `init` and `sync --init`. |
+| `presets/claude/` | The Claude Code plugin: core rules, session hook, `dev-standards` and `validate` skills. |
+| `.claude-plugin/marketplace.json` | Makes this repository a plugin marketplace. |
 | `templates/` | CI and agent-instruction templates, copied by hand. |
 | `docs/adr/` | Architecture decision records. |
 | `test/` | Test suites. |

@@ -1,0 +1,6 @@
+# A Node older than `engines` (package.json) is refused at `npm install`, with the required version in the message.
+engine-strict=true
+
+# npm 12 refuses git dependencies by default, and dev-toolkit is one. `root` allows only those the root package.json
+# declares: one hidden in a transitive package is still refused.
+allow-git=root

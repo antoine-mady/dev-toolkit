@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { findForbiddenTrailers } from '../presets/trailers.mjs';
 import { createCommitlintConfig } from '../presets/commitlint.mjs';
 import { createLintStagedConfig } from '../presets/lint-staged.mjs';
+import prettierConfig from '../presets/prettier.mjs';
 
 const sourceCli = new URL('../bin/dev-toolkit.js', import.meta.url).pathname;
 const vendoredCli = '.dev-toolkit/bin/dev-toolkit.js';
@@ -253,7 +254,7 @@ test('lint-staged preset honours custom globs and can drop tools', () => {
   const config = createLintStagedConfig({ code: '*.ts', data: '*.json' });
   assert.deepEqual(Object.keys(config), ['*.ts', '*.json']);
   assert.deepEqual(config['*.ts'], ['eslint --fix --no-warn-ignored', 'prettier --write']);
-  assert.deepEqual(createLintStagedConfig({ prettier: false })['*.{ts,tsx,js,jsx,mjs,cjs}'], [
+  assert.deepEqual(createLintStagedConfig({ prettier: false })['*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'], [
     'eslint --fix --no-warn-ignored',
   ]);
 });
@@ -328,4 +329,60 @@ test('dependency mode: sync --check and doctor report a clean install', async (t
   assert.equal(doctor.sync.mode, 'dependency');
   assert.equal(doctor.claudeImport, true);
   assert.equal(p.source('init').status, 2); // init is not for vendored/checkout use
+});
+
+test('presets carry the house style', () => {
+  const { semi, singleQuote, trailingComma, quoteProps, printWidth } = prettierConfig;
+  assert.deepEqual(
+    { semi, singleQuote, trailingComma, quoteProps, printWidth },
+    { semi: false, singleQuote: true, trailingComma: 'es5', quoteProps: 'consistent', printWidth: 100 },
+  );
+  assert.deepEqual(createCommitlintConfig().rules['header-max-length'], [2, 'always', 72]);
+  assert.deepEqual(createCommitlintConfig({ rules: { 'header-max-length': [0] } }).rules['header-max-length'], [0]);
+  assert.ok(!Object.keys(createLintStagedConfig()).some((glob) => glob.includes('md')));
+});
+
+test('init installs what makes the hooks run and turns attribution off', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  p.git('init', '-q');
+  const out = JSON.parse(p.dep('init', '--json').stdout);
+  const read = (name) => readFile(join(p.cwd, name), 'utf8');
+  assert.equal(JSON.parse(await read('package.json')).scripts.prepare, 'husky');
+  assert.match(await read('.husky/pre-push'), /presets\/husky\/pre-push/);
+  assert.match(await read('.npmrc'), /^allow-git=root$/m);
+  assert.equal((await read('.nvmrc')).trim(), '24');
+  assert.equal(JSON.parse(await read('.claude/settings.json')).attribution.commit, '');
+  assert.ok(out.gaps.some((gap) => gap.includes('npm run prepare')), out.gaps.join('\n'));
+  p.git('config', 'core.hooksPath', '.husky/_');
+  assert.ok(!JSON.parse(p.dep('doctor', '--json').stdout).gaps.some((gap) => gap.includes('hooks')));
+});
+
+test('init leaves the files of the project alone and says what they miss', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  const manifest = '{\n    "scripts": {\n        "prepare": "npm run build"\n    }\n}\n';
+  await writeFile(join(p.cwd, 'package.json'), manifest);
+  await writeFile(join(p.cwd, '.npmrc'), 'engine-strict=true\n');
+  await mkdir(join(p.cwd, '.claude'));
+  await writeFile(join(p.cwd, '.claude/settings.json'), '{}\n');
+  const { gaps } = JSON.parse(p.dep('init', '--json').stdout);
+  assert.equal(await readFile(join(p.cwd, 'package.json'), 'utf8'), manifest);
+  assert.equal(await readFile(join(p.cwd, '.npmrc'), 'utf8'), 'engine-strict=true\n');
+  assert.equal(await readFile(join(p.cwd, '.claude/settings.json'), 'utf8'), '{}\n');
+  for (const word of ['prepare', 'engines', 'allow-git', 'attribution']) {
+    assert.ok(gaps.some((gap) => gap.includes(word)), word);
+  }
+});
+
+test('the pre-push hook runs the validation and refuses a push that fails it', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  p.dep('init');
+  const push = async (lint) => {
+    await writeFile(join(p.cwd, 'package.json'), JSON.stringify({ scripts: { lint } }));
+    return spawnSync('sh', ['.husky/pre-push'], { cwd: p.cwd, encoding: 'utf8' }).status;
+  };
+  assert.equal(await push('exit 0'), 0);
+  assert.notEqual(await push('exit 3'), 0);
 });
