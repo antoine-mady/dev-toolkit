@@ -55,3 +55,9 @@ await db.from('reports').where('handled_at', '<', sqlDate(DateTime.now()))
 ## SQLite in production
 
 `journal_mode = WAL` and `synchronous = NORMAL` are set in `pool.afterCreate`. Lucid already turns foreign keys on, with a busy timeout of 5 seconds.
+
+## SQLite: altering a table
+
+⚠️ `dropColumn`, `setNullable`, `dropNullable`, `.alter()` and a column added **with a foreign key** make Lucid copy the table and drop the original. Inside the transaction of a migration, SQLite cannot turn foreign keys off, so that drop acts on the tables that reference it: `CASCADE` deletes their rows and `SET NULL` empties their column, both without an error; `RESTRICT` makes the migration fail.
+
+Give such a migration `static disableTransactions = true`, make it do only that, and back the database up first: it is no longer undone if it fails halfway. Test it on a database where the child tables have rows; an empty one shows nothing. A `down` that drops a column has the same effect.
