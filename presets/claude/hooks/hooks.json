@@ -1,0 +1,10 @@
+{
+  "description": "Load the core development rules into every session",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "cat \"${CLAUDE_PLUGIN_ROOT}/rules.md\"", "timeout": 10 }]
+      }
+    ]
+  }
+}

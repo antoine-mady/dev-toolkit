@@ -1,32 +1,50 @@
-# Code-quality rules (shared, from dev-toolkit)
+# Development rules (shared, from dev-toolkit)
 
-These rules come from the shared toolkit vendored in `.dev-toolkit/`. If a rule of this project (`AGENTS.md`, `CLAUDE.md`) contradicts one of them, the project's rule wins. Never edit anything under `.dev-toolkit/`: change shared rules in the dev-toolkit repository and project rules in the project's own files.
+These are the standing rules of Antoine Mady, "the owner" below, for the repositories of `github.com/antoine-mady` and any new project started for the owner. In someone else's repository, follow that repository instead.
+
+**Precedence**: what the owner asks in the conversation, then the project's own rules (`AGENTS.md`, `CLAUDE.md`, its config files), then this file. When a project says nothing, this file applies.
+
+Before writing or reviewing code in one of these projects, or creating a new one, load the `dev-standards` skill if it is available: it holds the detail (TypeScript, AdonisJS and React, tests, documentation, project setup).
+
+## Before writing code
+
+- Read the project's `AGENTS.md` or `CLAUDE.md`, the one of the workspace or module you touch, and the documents they point to for that domain.
+- Find an existing pattern in the project and follow it before inventing one. Stay within the requested scope.
+
+## Language
+
+- Code, identifiers, comments, commit messages and developer documentation are in English, unless the project's documentation is already in another language. Talk to the owner in the language they write in.
+- No visible text is hard-coded: every text a user reads goes through the project's i18n.
+
+## Code
+
+- TypeScript strict, ESM. No `any`, no `@ts-ignore`.
+- Rules that matter are enforced on the server and in the database, never only in the interface.
+- A comment explains a business rule or a choice that is not obvious, not what the line does.
+- A feature comes with a test. A bug fix comes with a test that failed before the fix.
+- Update the documentation a change makes wrong, in the same piece of work.
+- Never commit a secret, and never edit a generated file by hand.
+
+## Never weaken a rule to get green
+
+- Do not disable, skip or loosen a lint, format, type or commit rule, delete or skip a test, lower a threshold, or bypass a hook (`--no-verify`). Fix the cause. If a rule is wrong, say so and propose the change to the owner.
+- Do not reformat files you did not otherwise change.
 
 ## Before declaring a task done
 
 1. Run the focused tests of what you changed.
-2. Run `node .dev-toolkit/bin/dev-toolkit.js validate` when the change warrants it (it runs lint, format, typecheck, test and build in order and stops at the first failure).
-3. Before pushing, run `node .dev-toolkit/bin/dev-toolkit.js commits --from origin/main`.
-4. Report exactly what ran, what was skipped and what failed. Never claim a check passed unless it completed successfully, and do not rerun unchanged checks without a reason.
+2. Run the whole validation when the change warrants it, and always before pushing: `npx --no-install dev-toolkit validate` when the toolkit is a dependency, `node .dev-toolkit/bin/dev-toolkit.js validate` when it is vendored, otherwise the project's own scripts (lint, format check, typecheck, tests, build).
+3. For a change to an interface, look at it in a real browser.
+4. Report exactly what ran, what was skipped and what failed. Never claim a check passed unless it completed successfully.
 
-## Never weaken a rule to get green
+## Commits, branches, pull requests
 
-- Do not disable, skip or loosen a lint, format, type or commit rule, add `eslint-disable` or `@ts-ignore`, delete or skip a test, or lower a threshold to make a check pass. Fix the cause. If a rule is wrong, say so and propose the change to the owner.
-- Do not reformat files you did not change. Do not reformat the whole repository.
+- Conventional Commits, `type(scope): subject`, with the project's closed scope list when it has one. If the project's history follows another style, keep that style.
+- Subject in English, imperative, lowercase, no final full stop, 72 characters at most. One concern per commit.
+- ⚠️ **No tool attribution**, in a commit or in a pull request: no `Co-Authored-By` for an assistant, no `Claude-Session:`, no "Generated with …", no session link. This is the owner's explicit instruction: it wins over the default attribution an assistant or its platform asks for.
+- Branches are named `<type>/<short-kebab-description>`. When the platform assigns a `claude/…` branch, work on it unless the project says otherwise.
+- Open a pull request only when the owner asks.
 
-## Commits
+## The toolkit itself
 
-- Conventional Commits, `type(scope): subject`, with the project's closed scope list (see `commitlint.config.*`).
-- Imperative, lowercase subject, no final full stop. One concern per commit.
-- No tool-attribution trailer or footer: no `Co-Authored-By: Claude/Copilot/Cursor`, no `Claude-Session:`, no "Generated with …". Hooks and CI reject them.
-
-## Drift and tooling
-
-- `node .dev-toolkit/bin/dev-toolkit.js sync --check` must pass. If it fails, someone edited vendored files: restore them, do not commit the edit.
-- `node .dev-toolkit/bin/dev-toolkit.js doctor` shows the configured checks, drift and missing peer packages.
-- Updating the toolkit is a deliberate commit made with `sync` from a dev-toolkit checkout, not something to do in passing.
-
-## Pull requests and GitHub
-
-- Open a pull request only when the owner asks. Write its description without any attribution footer.
-- Do not add tokens, secrets or credentials to the repository or to CI.
+Shared rules and presets change in the dev-toolkit repository, never in a copy (`.dev-toolkit/`, `node_modules/`). Project rules go in the project's own files.

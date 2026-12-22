@@ -1,0 +1,12 @@
+{
+  "name": "antoine-mady",
+  "owner": { "name": "Antoine Mady" },
+  "metadata": { "description": "Development standards and tooling shared by the antoine-mady projects" },
+  "plugins": [
+    {
+      "name": "dev-toolkit",
+      "source": "./presets/claude",
+      "description": "Development standards applied by Claude in every antoine-mady project"
+    }
+  ]
+}
