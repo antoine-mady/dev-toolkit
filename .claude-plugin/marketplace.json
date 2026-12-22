@@ -7,6 +7,11 @@
       "name": "dev-toolkit",
       "source": "./presets/claude",
       "description": "Development standards applied by Claude in every antoine-mady project"
+    },
+    {
+      "name": "web-stack",
+      "source": "./plugins/web-stack",
+      "description": "Skills for AdonisJS, Inertia, PandaCSS, React, PostgreSQL and interface design"
     }
   ]
 }

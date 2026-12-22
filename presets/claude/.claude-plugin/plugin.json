@@ -1,6 +1,6 @@
 {
   "name": "dev-toolkit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Development standards applied by Claude in every antoine-mady project: core rules loaded at each session start, detailed standards and validation as skills",
   "author": { "name": "Antoine Mady" },
   "repository": "https://github.com/antoine-mady/dev-toolkit",
