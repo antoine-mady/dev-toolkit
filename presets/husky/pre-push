@@ -1,2 +1,5 @@
-# The whole validation, before the code leaves the machine. The path holds for an installed and a vendored toolkit.
-node "$(dirname "$0")/../../bin/dev-toolkit.js" validate
+# The names of the branches (git gives them on standard input), then the whole validation, before the code leaves the
+# machine. The path holds for an installed and a vendored toolkit.
+toolkit="$(dirname "$0")/../../bin/dev-toolkit.js"
+node "$toolkit" branch --pre-push || exit 1
+node "$toolkit" validate

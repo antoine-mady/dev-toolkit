@@ -86,6 +86,8 @@ The reasoning, and the alternatives that were rejected (git submodule, GitHub Pa
 | `validate [--dry-run]` | Runs the checks in order and stops at the first step that fails. The checks of a group run together and all report. Missing scripts are skipped unless `skipMissing` is `false`. |
 | `run <script> [folder…] [--except <workspace>]… [--parallel]` | Runs an npm script in every workspace that defines it, dependencies first. `packages` or `apps/web` limits it to a folder, `--except` leaves one out. `--parallel` runs together those that do not depend on each other and prints each output in one block. |
 | `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the project's `commitlint --from --to`. One command for the CI commit check. |
+| `branch [<name>]` | Checks the name of a branch, the current one by default: `<type>/<short-kebab-description>`. `branch --pre-push` reads the pushed refs that git gives the hook. |
+| `description [--check]` | Reads a pull request description on standard input and writes it back without tool attribution. `--check` only reports it. |
 | `init [--json]` | Dependency mode: creates the missing thin root files, adds the `prepare` script, and lists what is left to do. |
 | `sync [--init] [--json]` | Vendoring mode: copies the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
 | `sync --check [--json]` | Vendoring mode: verifies the vendored files against the lock. Safe to run in CI. In dependency mode it reports that there is nothing to check. |
@@ -108,7 +110,7 @@ Presets live in `presets/` and are vendored to `.dev-toolkit/presets/`. Each is 
 | `eslint.mjs` | `createEslintConfig({ typescript, ignores, tsconfigRootDir, rules, globals, overrides })`. ESM and TypeScript, no framework rules. `typescript` selects the typescript-eslint preset: `strict` (default), `recommended`, `recommended-type-checked` or `strict-type-checked`. `overrides` are flat-config entries appended last, so project rules win. Requires ESLint 9.22 or newer. |
 | `commitlint.mjs` | `createCommitlintConfig({ scopes, scopeRequired, types, rules })`. Conventional Commits, a 72-character header, the project's closed scope list, and a rule rejecting tool attribution (`Co-Authored-By: Claude/Copilot/Cursor/…`, `Claude-Session:` and "Generated with …" footers). |
 | `lint-staged.mjs` | `createLintStagedConfig({ eslint, prettier, code, data, extra })`; `code` and `data` override the file globs. Markdown is left out: it is wrapped by hand. |
-| `husky/pre-commit`, `husky/commit-msg`, `husky/pre-push` | Hook bodies; `pre-push` runs `validate`. The root `.husky/*` files are one-line wrappers around them. |
+| `husky/pre-commit`, `husky/commit-msg`, `husky/pre-push` | Hook bodies; `pre-push` checks the names of the pushed branches, then runs `validate`. The root `.husky/*` files are one-line wrappers around them. |
 | `editorconfig` | Copied to `.editorconfig` by `sync --init`. |
 | `vitest.mjs` | `sharedTestConfig({ include, exclude, coverageExclude })`, to merge with `mergeConfig`. |
 
@@ -129,6 +131,8 @@ Project-specific rules (closed commit scopes, workspace rules, framework overrid
 | --- | --- |
 | `checks` | Ordered list of npm script names that `validate` runs. A nested list is a group, run at the same time: keep it for checks that do not write the same files (a `typecheck` that generates sources `lint` reads must come before it). |
 | `skipMissing` | When `false`, `validate` fails before running anything if a listed script is not defined. |
+| `branches.types` | The types a branch name can start with. By default those of Conventional Commits. Give the same list as commitlint when the project has its own. |
+| `branches.allow` | The names accepted as they are; `*` at the end stands for any ending. It replaces the default: `main`, `master`, `dev`, `develop`, `claude/*`, `dependabot/*`, `renovate/*`. To refuse the branches of cloud sessions, give the list without `claude/*`. |
 
 The commands themselves are defined in the project's `package.json`. There is deliberately no `--changed` filter.
 
@@ -142,6 +146,8 @@ Keep a required pull-request workflow in every repository. The vendored CLI runs
 ```
 
 Dependency installation, environment setup, migrations, compatibility matrices and deployment stay in the application's workflow. The full template, including the commit-message job, is in [templates/GITHUB_ACTIONS.md](templates/GITHUB_ACTIONS.md).
+
+A hook can be bypassed, and the platform that opens a pull request for an agent signs its description. [templates/pr-hygiene.yml](templates/pr-hygiene.yml), copied to `.github/workflows/`, checks the name of the branch on GitHub and removes that signature. It works in a project that installs nothing on GitHub.
 
 ## Claude Code plugin
 

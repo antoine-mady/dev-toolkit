@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { branchProblem, pushedBranches } from './lib/branches.mjs';
+import { stripAttribution } from './lib/description.mjs';
 import { runNpmScript, runTogether } from './lib/runner.mjs';
 import { dependencyMap, findWorkspaces, sortByDependencies } from './lib/workspaces.mjs';
 
@@ -44,7 +46,12 @@ function parseConfig(value) {
   if (value.skipMissing !== undefined && typeof value.skipMissing !== 'boolean') {
     throw new Error('"skipMissing" must be a boolean');
   }
-  return { checks: value.checks ?? DEFAULT_CHECKS, skipMissing: value.skipMissing ?? true };
+  const { branches = {} } = value;
+  const isNames = (list) => list === undefined || (Array.isArray(list) && list.every(isName));
+  if (!branches || typeof branches !== 'object' || Array.isArray(branches) || !isNames(branches.types) || !isNames(branches.allow)) {
+    throw new Error('"branches" must be an object with "types" and "allow", two arrays of names');
+  }
+  return { checks: value.checks ?? DEFAULT_CHECKS, skipMissing: value.skipMissing ?? true, branches };
 }
 
 const sha = (buffer) => `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
@@ -199,6 +206,10 @@ async function findGaps() {
   if (!/\bhusky\b/.test(pkg.scripts?.prepare ?? '')) {
     gaps.push('the "prepare" script does not run husky: git hooks are not installed by `npm install`');
   } else if (hooksActive() === false) gaps.push('git hooks are not active: run `npm run prepare`');
+  const prePush = await readFile(resolve(root, '.husky/pre-push'), 'utf8').catch(() => null);
+  if (prePush && !/husky\/pre-push|dev-toolkit(?:\.js)? branch/.test(prePush)) {
+    gaps.push(`.husky/pre-push does not check the names of the branches: replace its call to validate with \`sh ${PRESETS_DIR}/husky/pre-push\``);
+  }
   if (!pkg.engines?.node) gaps.push('package.json has no "engines.node": no Node version is required');
   if (DEPENDENCY && !/^\s*allow-git\s*=\s*(root|all)\s*$/m.test(npmrc)) {
     gaps.push('.npmrc does not set `allow-git=root`: npm 12 refuses to install the toolkit');
@@ -399,6 +410,35 @@ async function commitsCommand(argv) {
   process.exitCode = code;
 }
 
+async function branchCommand(argv) {
+  const prePush = argv[0] === '--pre-push';
+  const [name] = prePush ? [] : argv;
+  if (argv.length > 1 || name?.startsWith('-')) throw new Error('usage: branch [<name>] | branch --pre-push');
+  const { branches } = parseConfig(await readJson(resolve(root, 'dev-toolkit.config.json'), {}));
+  // Started by hand, the hook has no push to read.
+  const names = prePush ? pushedBranches(process.stdin.isTTY ? '' : readFileSync(0, 'utf8')) : [name ?? currentBranch()];
+  const problems = names.map((branch) => branchProblem(branch, branches)).filter(Boolean);
+  for (const problem of problems) console.error(problem);
+  if (problems.length) process.exitCode = 1;
+  else if (!prePush) console.log(`✓ branch ${names[0]}`);
+}
+
+function currentBranch() {
+  const name = git(['branch', '--show-current']).trim();
+  if (!name) throw new Error('No branch is checked out: give a name');
+  return name;
+}
+
+function descriptionCommand(argv) {
+  const { check } = parseArgs(argv, { flags: ['--check'] });
+  const text = readFileSync(0, 'utf8');
+  const clean = stripAttribution(text);
+  if (!check) { process.stdout.write(clean); return; }
+  if (clean === text) return;
+  console.error('✗ the description carries tool attribution');
+  process.exitCode = 1;
+}
+
 async function validateCommand(argv) {
   const opts = parseArgs(argv, { flags: ['--dry-run'] });
   const pkg = await readJson(resolve(root, 'package.json'), {});
@@ -505,6 +545,8 @@ function usage() {
   dev-toolkit run <script> [folder…] [--except <workspace>]… [--parallel]
                                          (in every workspace that defines it, dependencies first)
   dev-toolkit commits --from <rev> [--to <rev>] [--trailers-only] [--json]
+  dev-toolkit branch [<name>]            (checks the name of a branch, the current one by default)
+  dev-toolkit description [--check]      (a pull request description on stdin: removes tool attribution, or looks for it)
   dev-toolkit sync [--init] [--json]     (run from a toolkit checkout, in the consumer root)
   dev-toolkit sync --check [--json]      (fails on drift; safe to run in CI)
   dev-toolkit init [--json]              (dependency install: create missing root files, activate the hooks)
@@ -521,6 +563,8 @@ try {
   else if (command === 'doctor') await doctorCommand(args);
   else if (command === 'validate') await validateCommand(args);
   else if (command === 'run') await runCommand(args);
+  else if (command === 'branch') await branchCommand(args);
+  else if (command === 'description') descriptionCommand(args);
   else if (command === 'commits') await commitsCommand(args);
   else if (command === 'sync') await syncCommand(args);
   else if (command === 'init') await initCommand(args);
