@@ -29,6 +29,8 @@ export function createCommitlintConfig(options = {}) {
       },
     ],
     rules: {
+      // Past 72 characters, `git log --oneline` and web interfaces cut the subject. The rest goes in the body.
+      'header-max-length': [2, 'always', 72],
       ...(scopes ? { 'scope-enum': [2, 'always', scopes] } : {}),
       ...(scopeRequired ? { 'scope-empty': [2, 'never'] } : {}),
       ...(types ? { 'type-enum': [2, 'always', types] } : {}),

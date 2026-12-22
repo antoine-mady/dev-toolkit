@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { findForbiddenTrailers } from '../presets/trailers.mjs';
 import { createCommitlintConfig } from '../presets/commitlint.mjs';
 import { createLintStagedConfig } from '../presets/lint-staged.mjs';
+import prettierConfig from '../presets/prettier.mjs';
 
 const sourceCli = new URL('../bin/dev-toolkit.js', import.meta.url).pathname;
 const vendoredCli = '.dev-toolkit/bin/dev-toolkit.js';
@@ -253,7 +254,7 @@ test('lint-staged preset honours custom globs and can drop tools', () => {
   const config = createLintStagedConfig({ code: '*.ts', data: '*.json' });
   assert.deepEqual(Object.keys(config), ['*.ts', '*.json']);
   assert.deepEqual(config['*.ts'], ['eslint --fix --no-warn-ignored', 'prettier --write']);
-  assert.deepEqual(createLintStagedConfig({ prettier: false })['*.{ts,tsx,js,jsx,mjs,cjs}'], [
+  assert.deepEqual(createLintStagedConfig({ prettier: false })['*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'], [
     'eslint --fix --no-warn-ignored',
   ]);
 });
@@ -328,4 +329,15 @@ test('dependency mode: sync --check and doctor report a clean install', async (t
   assert.equal(doctor.sync.mode, 'dependency');
   assert.equal(doctor.claudeImport, true);
   assert.equal(p.source('init').status, 2); // init is not for vendored/checkout use
+});
+
+test('presets carry the house style', () => {
+  const { semi, singleQuote, trailingComma, quoteProps, printWidth } = prettierConfig;
+  assert.deepEqual(
+    { semi, singleQuote, trailingComma, quoteProps, printWidth },
+    { semi: false, singleQuote: true, trailingComma: 'es5', quoteProps: 'consistent', printWidth: 100 },
+  );
+  assert.deepEqual(createCommitlintConfig().rules['header-max-length'], [2, 'always', 72]);
+  assert.deepEqual(createCommitlintConfig({ rules: { 'header-max-length': [0] } }).rules['header-max-length'], [0]);
+  assert.ok(!Object.keys(createLintStagedConfig()).some((glob) => glob.includes('md')));
 });
