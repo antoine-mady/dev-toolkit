@@ -1,0 +1,43 @@
+[
+  {
+    "skill": "react-best-practices",
+    "repository": "https://github.com/vercel-labs/agent-skills",
+    "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+    "path": "skills/react-best-practices",
+    "license": "MIT, stated in the README of the repository",
+    "sha256": "639a98690fa8f55ab654535717476054cf1e9c7426bcc9751970b09084c4673e"
+  },
+  {
+    "skill": "composition-patterns",
+    "repository": "https://github.com/vercel-labs/agent-skills",
+    "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+    "path": "skills/composition-patterns",
+    "license": "MIT, stated in the README of the repository",
+    "sha256": "a629dd0b117479fb0528314203aa73e887692eb412e146af3cf5091e42536d08"
+  },
+  {
+    "skill": "web-design-guidelines",
+    "repository": "https://github.com/vercel-labs/agent-skills",
+    "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+    "path": "skills/web-design-guidelines",
+    "license": "MIT, stated in the README of the repository",
+    "sha256": "fcbcb524bfd79565d5140f0e6e29d36a88359b408551f1d27240b6c9cdb5b130"
+  },
+  {
+    "skill": "supabase-postgres-best-practices",
+    "repository": "https://github.com/supabase/agent-skills",
+    "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+    "path": "skills/supabase-postgres-best-practices",
+    "license": "MIT, Copyright (c) 2026 Supabase",
+    "licenseFile": "LICENSE",
+    "sha256": "56a677595f69b5245e2852a8d3cb3b1b3fb2dd6a9376639c506b5f80fb02bb6b"
+  },
+  {
+    "skill": "frontend-design",
+    "repository": "https://github.com/anthropics/skills",
+    "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+    "path": "skills/frontend-design",
+    "license": "Apache-2.0, in its LICENSE.txt",
+    "sha256": "7e9c2af00fd5b3144f49ce6fb1b16037b392ab9c2f049423b0b6114d99381ba2"
+  }
+]

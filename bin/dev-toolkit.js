@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { branchProblem, pushedBranches } from './lib/branches.mjs';
+import { stripAttribution } from './lib/description.mjs';
+import { runNpmScript, runTogether } from './lib/runner.mjs';
+import { dependencyMap, findWorkspaces, sortByDependencies } from './lib/workspaces.mjs';
 
-const DEFAULT_CHECKS = ['lint', 'format:check', 'typecheck', 'test', 'build'];
+// A nested list is a group: its checks run at the same time. These three only read the sources.
+const DEFAULT_CHECKS = [['lint', 'format:check', 'typecheck'], 'test', 'build'];
 const root = process.cwd();
 const here = dirname(fileURLToPath(import.meta.url));
 const selfRoot = resolve(here, '..'); // toolkit checkout, or <project>/.dev-toolkit when vendored
@@ -32,28 +37,21 @@ function parseConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('dev-toolkit.config.json must contain a JSON object');
   }
+  const isName = (item) => typeof item === 'string' && item.trim() !== '';
+  const isStep = (item) => isName(item) || (Array.isArray(item) && item.length > 0 && item.every(isName));
   if (value.checks !== undefined &&
-      (!Array.isArray(value.checks) || value.checks.length === 0 ||
-       value.checks.some((item) => typeof item !== 'string' || !item.trim()))) {
-    throw new Error('"checks" must be a non-empty array of script names');
+      (!Array.isArray(value.checks) || value.checks.length === 0 || !value.checks.every(isStep))) {
+    throw new Error('"checks" must be a non-empty array of script names, or of groups of script names to run in parallel');
   }
   if (value.skipMissing !== undefined && typeof value.skipMissing !== 'boolean') {
     throw new Error('"skipMissing" must be a boolean');
   }
-  return { checks: value.checks ?? DEFAULT_CHECKS, skipMissing: value.skipMissing ?? true };
-}
-
-function runScript(name) {
-  return new Promise((resolvePromise) => {
-    const child = spawn('npm', ['run', name], {
-      cwd: root, stdio: 'inherit', shell: process.platform === 'win32',
-    });
-    child.on('error', (error) => {
-      console.error(`Unable to run "${name}": ${error.message}`);
-      resolvePromise(1);
-    });
-    child.on('exit', (code, signal) => resolvePromise(code ?? (signal ? 1 : 0)));
-  });
+  const { branches = {} } = value;
+  const isNames = (list) => list === undefined || (Array.isArray(list) && list.every(isName));
+  if (!branches || typeof branches !== 'object' || Array.isArray(branches) || !isNames(branches.types) || !isNames(branches.allow)) {
+    throw new Error('"branches" must be an object with "types" and "allow", two arrays of names');
+  }
+  return { checks: value.checks ?? DEFAULT_CHECKS, skipMissing: value.skipMissing ?? true, branches };
 }
 
 const sha = (buffer) => `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
@@ -152,7 +150,15 @@ const ALIASES = {
   'commitlint.config.mjs': ['commitlint.config.js', 'commitlint.config.cjs', 'commitlint.config.ts', '.commitlintrc', '.commitlintrc.json', '.commitlintrc.js'],
   'lint-staged.config.mjs': ['lint-staged.config.js', 'lint-staged.config.cjs', '.lintstagedrc', '.lintstagedrc.json', '.lintstagedrc.js', '.lintstagedrc.mjs'],
 };
-const hasRootFile = (name) => [name, ...(ALIASES[name] ?? [])].some((file) => existsSync(resolve(root, file)));
+// ...or as a key of package.json.
+const PACKAGE_KEYS = {
+  'prettier.config.mjs': 'prettier',
+  'commitlint.config.mjs': 'commitlint',
+  'lint-staged.config.mjs': 'lint-staged',
+};
+const hasRootFile = async (name) =>
+  [name, ...(ALIASES[name] ?? [])].some((file) => existsSync(resolve(root, file))) ||
+  (name in PACKAGE_KEYS && PACKAGE_KEYS[name] in (await readJson(resolve(root, 'package.json'), {})));
 const CLAUDE_IMPORT = `@${PRESETS_DIR}/claude/rules.md`;
 const render = (text) => text.replaceAll('{{PRESETS_REF}}', PRESETS_REF).replaceAll('{{PRESETS_DIR}}', PRESETS_DIR);
 
@@ -160,15 +166,18 @@ async function writeInitFiles() {
   const created = [];
   for (const [dest, src] of Object.entries(INIT_FILES)) {
     const target = resolve(root, dest);
-    if (hasRootFile(dest)) continue;
+    if (await hasRootFile(dest)) continue;
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, render(await readFile(join(selfRoot, src), 'utf8')));
     if (dest.startsWith('.husky/')) await chmod(target, 0o755);
     created.push(dest);
   }
-  if (await addPrepareScript()) created.push('package.json: "prepare": "husky"');
+  if (await addPrepareScript()) created.push(`package.json: "prepare": "${PREPARE}"`);
   return created;
 }
+
+// `|| true`: an install without the dev dependencies has no husky, and must not fail for it.
+const PREPARE = 'husky || true';
 
 /** husky only activates the hooks when `prepare` runs it. An existing `prepare` is left alone: `findGaps` reports it. */
 async function addPrepareScript() {
@@ -176,7 +185,7 @@ async function addPrepareScript() {
   const pkg = await readJson(path, null);
   if (!pkg || pkg.scripts?.prepare) return false;
   const indent = (await readFile(path, 'utf8')).match(/^[ \t]+(?=")/m)?.[0] ?? 2;
-  pkg.scripts = { ...pkg.scripts, prepare: 'husky' };
+  pkg.scripts = { ...pkg.scripts, prepare: PREPARE };
   await writeFile(path, `${JSON.stringify(pkg, null, indent)}\n`);
   return true;
 }
@@ -197,6 +206,10 @@ async function findGaps() {
   if (!/\bhusky\b/.test(pkg.scripts?.prepare ?? '')) {
     gaps.push('the "prepare" script does not run husky: git hooks are not installed by `npm install`');
   } else if (hooksActive() === false) gaps.push('git hooks are not active: run `npm run prepare`');
+  const prePush = await readFile(resolve(root, '.husky/pre-push'), 'utf8').catch(() => null);
+  if (prePush && !/husky\/pre-push|dev-toolkit(?:\.js)? branch/.test(prePush)) {
+    gaps.push(`.husky/pre-push does not check the names of the branches: replace its call to validate with \`sh ${PRESETS_DIR}/husky/pre-push\``);
+  }
   if (!pkg.engines?.node) gaps.push('package.json has no "engines.node": no Node version is required');
   if (DEPENDENCY && !/^\s*allow-git\s*=\s*(root|all)\s*$/m.test(npmrc)) {
     gaps.push('.npmrc does not set `allow-git=root`: npm 12 refuses to install the toolkit');
@@ -321,7 +334,7 @@ async function doctorCommand(argv) {
   const pkg = await readJson(resolve(root, 'package.json'), {});
   const config = parseConfig(await readJson(resolve(root, 'dev-toolkit.config.json'), {}));
   const scripts = pkg.scripts ?? {};
-  const checks = config.checks.map((name) => ({ name, defined: Boolean(scripts[name]) }));
+  const checks = config.checks.flat().map((name) => ({ name, defined: Boolean(scripts[name]) }));
   const lock = await readLock();
   const version = DEPENDENCY ? await toolkitVersion() : lock?.version ?? null;
   const sync = { mode: DEPENDENCY ? 'dependency' : 'vendored', synced: DEPENDENCY || Boolean(lock), version, modified: [], missing: [], extra: [] };
@@ -335,7 +348,8 @@ async function doctorCommand(argv) {
       if (absent.length) peers[preset] = absent;
     }
   }
-  const rootFiles = Object.keys(INIT_FILES).map((name) => ({ name, present: hasRootFile(name) }));
+  const rootFiles = [];
+  for (const name of Object.keys(INIT_FILES)) rootFiles.push({ name, present: await hasRootFile(name) });
   const drift = sync.modified.length + sync.missing.length + sync.extra.length > 0;
   const ok = !drift;
   const claudeImport = await hasClaudeImport();
@@ -396,37 +410,143 @@ async function commitsCommand(argv) {
   process.exitCode = code;
 }
 
+async function branchCommand(argv) {
+  const prePush = argv[0] === '--pre-push';
+  const [name] = prePush ? [] : argv;
+  if (argv.length > 1 || name?.startsWith('-')) throw new Error('usage: branch [<name>] | branch --pre-push');
+  const { branches } = parseConfig(await readJson(resolve(root, 'dev-toolkit.config.json'), {}));
+  // Started by hand, the hook has no push to read.
+  const names = prePush ? pushedBranches(process.stdin.isTTY ? '' : readFileSync(0, 'utf8')) : [name ?? currentBranch()];
+  const problems = names.map((branch) => branchProblem(branch, branches)).filter(Boolean);
+  for (const problem of problems) console.error(problem);
+  if (problems.length) process.exitCode = 1;
+  else if (!prePush) console.log(`✓ branch ${names[0]}`);
+}
+
+function currentBranch() {
+  const name = git(['branch', '--show-current']).trim();
+  if (!name) throw new Error('No branch is checked out: give a name');
+  return name;
+}
+
+function descriptionCommand(argv) {
+  const { check } = parseArgs(argv, { flags: ['--check'] });
+  const text = readFileSync(0, 'utf8');
+  const clean = stripAttribution(text);
+  if (!check) { process.stdout.write(clean); return; }
+  if (clean === text) return;
+  console.error('✗ the description carries tool attribution');
+  process.exitCode = 1;
+}
+
 async function validateCommand(argv) {
   const opts = parseArgs(argv, { flags: ['--dry-run'] });
-  const dryRun = Boolean(opts['dry-run']);
   const pkg = await readJson(resolve(root, 'package.json'), {});
   const config = parseConfig(await readJson(resolve(root, 'dev-toolkit.config.json'), {}));
   const scripts = pkg.scripts ?? {};
-  const missing = config.checks.filter((name) => !scripts[name]);
+  const missing = config.checks.flat().filter((name) => !scripts[name]);
 
   if (missing.length && !config.skipMissing) {
     console.error(`Missing project scripts: ${missing.join(', ')}`);
     process.exitCode = 1;
     return;
   }
-  for (const name of config.checks) {
-    if (!scripts[name]) { console.log(`Skipping ${name}: script not defined`); continue; }
-    if (dryRun) { console.log(`Would run: npm run ${name}`); continue; }
-    console.log(`\n▶ ${name}`);
-    const code = await runScript(name);
-    if (code !== 0) {
-      console.error(`✗ ${name} failed (exit code ${code})`);
-      process.exitCode = code;
+  for (const step of config.checks) {
+    const names = [step].flat().filter((name) => {
+      if (!scripts[name]) console.log(`Skipping ${name}: script not defined`);
+      return scripts[name];
+    });
+    if (!names.length) continue;
+    if (opts['dry-run']) {
+      for (const name of names) console.log(`Would run: npm run ${name}${names.length > 1 ? ' (in parallel)' : ''}`);
+      continue;
+    }
+    console.log(`\n▶ ${names.join(', ')}`);
+    const failed = (await runStep(names)).filter(({ code }) => code !== 0);
+    if (failed.length) {
+      console.error('');
+      for (const { name, code } of failed) console.error(`✗ ${name} failed (exit code ${code})`);
+      process.exitCode = failed[0].code;
       return;
     }
   }
-  if (!dryRun) console.log('\n✓ Validation complete');
+  if (!opts['dry-run']) console.log('\n✓ Validation complete');
+}
+
+/** A step of one check writes straight to the terminal; the checks of a group run together. */
+async function runStep(names) {
+  if (names.length > 1) return runTogether(names.map((name) => ({ name, args: [name] })), { cwd: root });
+  return [{ name: names[0], ...(await runNpmScript([names[0]], { cwd: root })) }];
+}
+
+function parseRunArgs(argv) {
+  const parsed = { positionals: [], except: [], parallel: false };
+  for (let i = 0; i < argv.length; i++) {
+    const [name, inline] = argv[i].split(/=(.*)/s, 2);
+    if (name === '--parallel') parsed.parallel = true;
+    else if (name === '--except') {
+      const value = inline ?? argv[++i];
+      if (!value || value.startsWith('--')) throw new Error('--except requires a workspace name');
+      parsed.except.push(value);
+    } else if (name.startsWith('-')) throw new Error(`Unknown option: ${argv[i]}`);
+    else parsed.positionals.push(argv[i].replace(/^\.\//, '').replace(/\/$/, ''));
+  }
+  const [script, ...folders] = parsed.positionals;
+  if (!script) throw new Error('run requires the name of an npm script');
+  return { ...parsed, script, folders };
+}
+
+async function runCommand(argv) {
+  const { script, folders, except, parallel } = parseRunArgs(argv);
+  const all = findWorkspaces(root);
+  if (!all.length) throw new Error('No workspace found: package.json declares none');
+  // A filter that matches nothing is a typo: running less than asked must not look like a success.
+  const unknown = [
+    ...folders.filter((folder) => !all.some(({ path }) => `${path}/`.startsWith(`${folder}/`))),
+    ...except.filter((name) => !all.some((workspace) => workspace.name === name)),
+  ];
+  if (unknown.length) throw new Error(`No workspace matches: ${unknown.join(', ')}`);
+
+  const selected = sortByDependencies(all).filter(({ name, path, manifest }) =>
+    manifest.scripts?.[script] && !except.includes(name) &&
+    (!folders.length || folders.some((folder) => `${path}/`.startsWith(`${folder}/`))));
+  if (!selected.length) { console.log(`No selected workspace defines "${script}"`); return; }
+
+  const failed = parallel ? await runWorkspacesTogether(script, selected, all) : await runWorkspacesInOrder(script, selected);
+  if (!failed.length) return;
+  console.error(`\n✗ ${script} failed: ${failed.map(({ name }) => name).join(', ')}`);
+  process.exitCode = failed[0].code;
+}
+
+async function runWorkspacesInOrder(script, workspaces) {
+  for (const { name } of workspaces) {
+    console.log(`\n▶ ${name}: ${script}`);
+    const { code } = await runNpmScript([script, '-w', name], { cwd: root });
+    if (code !== 0) return [{ name, code }];
+  }
+  return [];
+}
+
+async function runWorkspacesTogether(script, workspaces, all) {
+  const direct = dependencyMap(all);
+  const selected = new Set(workspaces.map(({ name }) => name));
+  // Through a workspace that has not the script (or is filtered out), an order still holds between two that have it.
+  const needs = (name, seen = new Set()) => {
+    for (const other of direct.get(name)) if (!seen.has(other)) { seen.add(other); needs(other, seen); }
+    return [...seen].filter((other) => selected.has(other));
+  };
+  const tasks = workspaces.map(({ name }) => ({ name, args: [script, '-w', name], needs: needs(name) }));
+  return (await runTogether(tasks, { cwd: root })).filter(({ code }) => code !== 0);
 }
 
 function usage() {
   console.log(`Usage:
   dev-toolkit validate [--dry-run]
+  dev-toolkit run <script> [folder…] [--except <workspace>]… [--parallel]
+                                         (in every workspace that defines it, dependencies first)
   dev-toolkit commits --from <rev> [--to <rev>] [--trailers-only] [--json]
+  dev-toolkit branch [<name>]            (checks the name of a branch, the current one by default)
+  dev-toolkit description [--check]      (a pull request description on stdin: removes tool attribution, or looks for it)
   dev-toolkit sync [--init] [--json]     (run from a toolkit checkout, in the consumer root)
   dev-toolkit sync --check [--json]      (fails on drift; safe to run in CI)
   dev-toolkit init [--json]              (dependency install: create missing root files, activate the hooks)
@@ -442,6 +562,9 @@ try {
   else if (command === '--version' || command === 'version') console.log(await toolkitVersion());
   else if (command === 'doctor') await doctorCommand(args);
   else if (command === 'validate') await validateCommand(args);
+  else if (command === 'run') await runCommand(args);
+  else if (command === 'branch') await branchCommand(args);
+  else if (command === 'description') descriptionCommand(args);
   else if (command === 'commits') await commitsCommand(args);
   else if (command === 'sync') await syncCommand(args);
   else if (command === 'init') await initCommand(args);

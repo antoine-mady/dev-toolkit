@@ -36,4 +36,6 @@ jobs:
 
 `validate` reads `dev-toolkit.config.json` and the scripts from the current application directory. `commits` checks conventional-commit rules with the consumer's `commitlint.config.mjs` and rejects tool-attribution trailers. Keep dependency installation, environment setup, database migrations, compatibility matrices, and deployment in the application workflow.
 
+[pr-hygiene.yml](pr-hygiene.yml) is a second workflow, to copy as it is: it checks the name of the branch and removes tool attribution from the description of the pull request.
+
 Keep a required PR workflow in every application repository. Cloud-agent validation does not replace CI, branch protection, or deployment gates.

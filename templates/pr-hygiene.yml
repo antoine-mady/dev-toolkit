@@ -1,0 +1,45 @@
+# Copy to .github/workflows/pr-hygiene.yml. Checks the name of the branch, and removes tool attribution from the
+# description of the pull request: the platform that opens it for an agent adds some on creation.
+name: pr hygiene
+
+# `pull_request_target`: it runs the version of this file that is on the base branch, with a token that can write the
+# description. Safe only because nothing of the pull request is run: never check out its head here.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  hygiene:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # The base branch, for its dev-toolkit.config.json.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: antoine-mady/dev-toolkit
+          ref: 0.3.0 # the version the project installs
+          path: .toolkit
+          persist-credentials: false
+      - name: Remove tool attribution from the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+        run: |
+          # The description as it is now: it may have changed since the event.
+          gh api "$PULL" --jq '.body // ""' > "$RUNNER_TEMP/before.md"
+          node .toolkit/bin/dev-toolkit.js description < "$RUNNER_TEMP/before.md" > "$RUNNER_TEMP/after.md"
+          if ! cmp -s "$RUNNER_TEMP/before.md" "$RUNNER_TEMP/after.md"; then
+            gh api --method PATCH "$PULL" --silent -F "body=@$RUNNER_TEMP/after.md"
+            echo "::notice::Removed tool attribution from the description"
+          fi
+      - name: Check the name of the branch
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: node .toolkit/bin/dev-toolkit.js branch "$BRANCH"

@@ -42,9 +42,11 @@ Before writing or reviewing code in one of these projects, or creating a new one
 - Conventional Commits, `type(scope): subject`, with the project's closed scope list when it has one. If the project's history follows another style, keep that style.
 - Subject in English, imperative, lowercase, no final full stop, 72 characters at most. One concern per commit.
 - ⚠️ **No tool attribution**, in a commit or in a pull request: no `Co-Authored-By` for an assistant, no `Claude-Session:`, no "Generated with …", no session link. This is the owner's explicit instruction: it wins over the default attribution an assistant or its platform asks for.
-- Branches are named `<type>/<short-kebab-description>`. When the platform assigns a `claude/…` branch, work on it unless the project says otherwise.
+- Branches are named `<type>/<short-kebab-description>`. When the platform assigns a `claude/…` branch, work on it unless the project says otherwise. The `pre-push` hook of the toolkit checks the name.
 - Open a pull request only when the owner asks.
 
 ## The toolkit itself
 
 Shared rules and presets change in the dev-toolkit repository, never in a copy (`.dev-toolkit/`, `node_modules/`). Project rules go in the project's own files.
+
+When you add or change a rule in a project (`AGENTS.md`, `CLAUDE.md`, a skill, a lint setting, a known pitfall), or the owner states a new convention, ask yourself whether it holds for their other projects. If it does, suggest adding it to dev-toolkit at the end of your answer, following the `share-rule` skill when it is available. Write nothing there before they agree. If it does not, say nothing about it.

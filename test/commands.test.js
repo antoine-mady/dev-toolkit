@@ -348,7 +348,7 @@ test('init installs what makes the hooks run and turns attribution off', async (
   p.git('init', '-q');
   const out = JSON.parse(p.dep('init', '--json').stdout);
   const read = (name) => readFile(join(p.cwd, name), 'utf8');
-  assert.equal(JSON.parse(await read('package.json')).scripts.prepare, 'husky');
+  assert.equal(JSON.parse(await read('package.json')).scripts.prepare, 'husky || true');
   assert.match(await read('.husky/pre-push'), /presets\/husky\/pre-push/);
   assert.match(await read('.npmrc'), /^allow-git=root$/m);
   assert.equal((await read('.nvmrc')).trim(), '24');
@@ -385,4 +385,13 @@ test('the pre-push hook runs the validation and refuses a push that fails it', a
   };
   assert.equal(await push('exit 0'), 0);
   assert.notEqual(await push('exit 3'), 0);
+});
+
+test('init takes a configuration written in package.json for what it is', async (t) => {
+  const p = await installedProject();
+  t.after(p.cleanup);
+  await writeFile(join(p.cwd, 'package.json'), JSON.stringify({ prettier: '@adonisjs/prettier-config' }));
+  const { created } = JSON.parse(p.dep('init', '--json').stdout);
+  assert.ok(!created.includes('prettier.config.mjs'));
+  assert.ok(created.includes('commitlint.config.mjs'));
 });

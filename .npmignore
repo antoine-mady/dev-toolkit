@@ -1,0 +1,7 @@
+# Not for the projects that install the toolkit: the skills are a Claude Code plugin.
+plugins/
+scripts/
+test/
+.github/
+coverage/
+.env

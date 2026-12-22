@@ -1,0 +1,6 @@
+{
+  "name": "web-stack",
+  "version": "0.3.0",
+  "description": "Skills for the web stack of the antoine-mady projects: AdonisJS, Inertia and PandaCSS, plus popular ones for React, PostgreSQL and interface design",
+  "author": { "name": "Antoine Mady" }
+}

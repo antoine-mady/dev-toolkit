@@ -2,6 +2,8 @@
 
 Usual stack: AdonisJS 7, Lucid, VineJS, Inertia and React 19, Luxon, PandaCSS with a design system. Check the versions of the project before using an API: majors differ from one project to another.
 
+How these tools work, and their traps, are in the skills of the `web-stack` plugin when it is installed (`adonisjs`, `pandacss`, `react-best-practices`, `supabase-postgres-best-practices`…). They are references: where one disagrees with this file or with the project, it loses.
+
 ## Server
 
 - Thin controllers: validate (VineJS), call a service, render or redirect. Business rules live in services. What a page receives is built explicitly (transformer, presenter), never a raw model.
