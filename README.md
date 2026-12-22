@@ -2,9 +2,11 @@
 
 Single owner of code quality for the `antoine-mady` repositories: one validation runner, one set of shared lint, format, commit and hook presets, and one way to keep every repository in sync with them.
 
-- **Validation runner**: runs each project's own checks (`lint`, `format:check`, `typecheck`, `test`, `build`) in a fixed order.
+- **Validation runner**: runs each project's own checks (`lint`, `format:check`, `typecheck`, `test`, `build`) in a fixed order, the quick ones together.
+- **Workspace runner**: runs a script in every workspace, dependencies first.
 - **Shared presets**: Prettier, ESLint, commitlint, lint-staged, husky, editorconfig and Vitest, framework-agnostic and overridable.
 - **Agent rules**: the development standards of the projects, as a [Claude Code plugin](#claude-code-plugin) installed once for every project, and as a file a project's `CLAUDE.md` can import.
+- **Web skills**: a second [plugin](#web-stack-plugin) for AdonisJS, Inertia, PandaCSS, React, PostgreSQL and interface design.
 - **Commit policy**: Conventional Commits with a per-project closed scope list, and a rule that rejects tool-attribution trailers.
 - **Credential-free distribution**: consumers vendor the toolkit into `.dev-toolkit/`; no token, secret, submodule or private registry is needed.
 
@@ -20,6 +22,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 - [Configuration](#configuration)
 - [Continuous integration](#continuous-integration)
 - [Claude Code plugin](#claude-code-plugin)
+- [Web stack plugin](#web-stack-plugin)
 - [Agent rules in a project](#agent-rules-in-a-project)
 - [Development](#development)
 - [Design boundaries](#design-boundaries)
@@ -35,14 +38,14 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.2.0   # pin a tag; npm 12 needs the flag this first time
+npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.3.0   # pin a tag; npm 12 needs the flag this first time
 npx dev-toolkit init                                 # creates the missing thin root files
 npx dev-toolkit doctor                               # checks, missing peers and files, what is left to do
 npm run prepare                                      # activates the git hooks (needs husky; `npm install` does it later)
 npx dev-toolkit validate                             # the shared check order
 ```
 
-`init` creates `eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.prettierignore`, `.npmrc`, `.nvmrc`, `.husky/*` (`pre-commit`, `commit-msg`, `pre-push`), `.claude/settings.json` (attribution off), `.claude/skills/validate/SKILL.md` and `CLAUDE.md`, each only when it does not already exist (under any extension). It adds `"prepare": "husky"` to `package.json` when there is no `prepare` script. It never edits another existing file: it lists what they miss, and so does `doctor`. The root files import the presets from `@antoine-mady/dev-toolkit/presets/...`.
+`init` creates `eslint.config.mjs`, `prettier.config.mjs`, `commitlint.config.mjs`, `lint-staged.config.mjs`, `.editorconfig`, `.prettierignore`, `.npmrc`, `.nvmrc`, `.husky/*` (`pre-commit`, `commit-msg`, `pre-push`), `.claude/settings.json` (attribution off), `.claude/skills/validate/SKILL.md` and `CLAUDE.md`, each only when it does not already exist (under any extension, or as a key of `package.json`). It adds `"prepare": "husky || true"` to `package.json` when there is no `prepare` script. It never edits another existing file: it lists what they miss, and so does `doctor`. The root files import the presets from `@antoine-mady/dev-toolkit/presets/...`.
 
 Then:
 
@@ -80,7 +83,8 @@ The reasoning, and the alternatives that were rejected (git submodule, GitHub Pa
 
 | Command | Purpose |
 | --- | --- |
-| `validate [--dry-run]` | Runs each available npm script in order and stops at the first failure. Missing scripts are skipped unless `skipMissing` is `false`. |
+| `validate [--dry-run]` | Runs the checks in order and stops at the first step that fails. The checks of a group run together and all report. Missing scripts are skipped unless `skipMissing` is `false`. |
+| `run <script> [folder…] [--except <workspace>]… [--parallel]` | Runs an npm script in every workspace that defines it, dependencies first. `packages` or `apps/web` limits it to a folder, `--except` leaves one out. `--parallel` runs together those that do not depend on each other and prints each output in one block. |
 | `commits --from <rev> [--to <rev>] [--trailers-only] [--json]` | Rejects tool-attribution trailers in the range, then runs the project's `commitlint --from --to`. One command for the CI commit check. |
 | `init [--json]` | Dependency mode: creates the missing thin root files, adds the `prepare` script, and lists what is left to do. |
 | `sync [--init] [--json]` | Vendoring mode: copies the CLI and presets into `.dev-toolkit/`, writes the lock and prunes files removed upstream. `--init` also creates missing thin root files. Runs from a toolkit checkout. |
@@ -88,7 +92,9 @@ The reasoning, and the alternatives that were rejected (git submodule, GitHub Pa
 | `doctor [--json]` | Lists configured checks, lock and drift status, missing peer packages, missing root files, and what keeps the setup from working (inactive git hooks, attribution not turned off…). Fails only on drift. |
 | `--version` | Prints the toolkit version (from the lock when vendored). |
 
-Default check order: `lint`, `format:check`, `typecheck`, `test`, `build`.
+Default checks: `lint`, `format:check` and `typecheck` together, then `test`, then `build`.
+
+`npm run <script> --workspaces` goes by directory order: a package is built before the one it needs. `run` reads the dependencies the workspaces declare, so the root scripts can be `"build": "dev-toolkit run build"`. It is not a task graph: no cache, and a `typecheck` that reads the `dist` of another workspace still needs a `build` first.
 
 Exit codes: `0` success, `1` check failed or drift detected, `2` usage or configuration error. `validate` returns the exit code of the script that failed.
 
@@ -114,17 +120,17 @@ Project-specific rules (closed commit scopes, workspace rules, framework overrid
 
 ```json
 {
-  "checks": ["lint", "format:check", "typecheck", "test", "build"],
+  "checks": [["lint", "format:check", "typecheck"], "test", "build"],
   "skipMissing": true
 }
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `checks` | Ordered list of npm script names that `validate` runs. |
+| `checks` | Ordered list of npm script names that `validate` runs. A nested list is a group, run at the same time: keep it for checks that do not write the same files (a `typecheck` that generates sources `lint` reads must come before it). |
 | `skipMissing` | When `false`, `validate` fails before running anything if a listed script is not defined. |
 
-The commands themselves are defined in the project's `package.json`. There is deliberately no `--changed` or per-workspace filter: use workspace-aware npm scripts.
+The commands themselves are defined in the project's `package.json`. There is deliberately no `--changed` filter.
 
 ## Continuous integration
 
@@ -145,6 +151,7 @@ Dependency installation, environment setup, migrations, compatibility matrices a
 | --- | --- |
 | `rules.md` | The core rules: language, code, validation, commits, no tool attribution. |
 | `hooks/hooks.json` | Adds `rules.md` to the context of every session, so the rules do not depend on Claude choosing to load a skill. |
+| `hooks/prepare-session.sh` | Cloud sessions only: puts the Node of `.nvmrc` first on the `PATH` and runs `npm ci`, so that the git hooks exist before the first commit. Only in the owner's repositories. With several repositories, it names those that are not installed. |
 | `skills/dev-standards` | The detail, loaded when there is code to write or review: TypeScript, tests, web applications, new projects. |
 | `skills/validate` | Runs the project's checks and reports the result. |
 
@@ -166,7 +173,26 @@ claude plugin update dev-toolkit@antoine-mady
 
 Cloud sessions (claude.ai/code) do not read what is installed on a computer: the plugin has to be saved to the claude.ai account. Ask Claude, in a session that has this repository, to save `presets/claude` to your account, and again after each release.
 
-The rules of a project always win over these. To change a standard, edit it here, bump the version in `package.json` **and** `presets/claude/.claude-plugin/plugin.json` (a test keeps them equal; an unchanged version is not seen as an update), then release a tag. The reasoning is in [ADR 0003](docs/adr/0003-standards-as-a-claude-code-plugin.md).
+The rules of a project always win over these. To change a standard, edit it here, bump the version in `package.json` **and** in both `plugin.json` (a test keeps them equal; an unchanged version is not seen as an update), then [release](#releasing). The reasoning is in [ADR 0003](docs/adr/0003-standards-as-a-claude-code-plugin.md).
+
+## Web stack plugin
+
+`plugins/web-stack/` is a second plugin, so that it can be turned off without losing the standards. Claude loads a skill when the task calls for it.
+
+| Skill | Covers | Origin |
+| --- | --- | --- |
+| `adonisjs` | AdonisJS 7: requests, Lucid (SQLite and PostgreSQL), Inertia 2 and 3, Japa, Transmit, jobs, and the traps met in real projects | here |
+| `pandacss` | PandaCSS 1 and 2: static extraction, recipes, overrides, upgrade | here |
+| `react-best-practices`, `composition-patterns` | React performance and component design | Vercel |
+| `web-design-guidelines` | Review of an interface: accessibility, forms, focus, motion | Vercel |
+| `supabase-postgres-best-practices` | PostgreSQL: indexes, locks, schema, plans | Supabase |
+| `frontend-design` | Visual direction of a new interface | Anthropic |
+
+```bash
+claude plugin install web-stack --marketplace antoine-mady/dev-toolkit
+```
+
+The third-party skills are unchanged copies ([NOTICE.md](plugins/web-stack/NOTICE.md)), pinned to a commit in `plugins/web-stack/sources.json`. To update one, change its commit, run `node scripts/import-skills.mjs <skill>` and read the diff: it is text Claude will follow. The reasoning is in [ADR 0004](docs/adr/0004-web-skills-as-a-second-plugin.md).
 
 ## Agent rules in a project
 
@@ -192,14 +218,22 @@ npm test
 
 Tests use Node's built-in runner and temporary fixture projects, including real git repositories for `commits`; there is no third-party test dependency. CI runs them on Node 20, 22 and 24.
 
+### Releasing
+
+1. Bump the version in `package.json`, `presets/claude/.claude-plugin/plugin.json` and `plugins/web-stack/.claude-plugin/plugin.json`, and merge.
+2. On GitHub, Actions › release › Run workflow, on `main`. It runs the tests, creates the tag and publishes the release; it refuses a version that already has a tag.
+3. Save both plugins to the claude.ai account again.
+
 Repository layout:
 
 | Path | Content |
 | --- | --- |
-| `bin/dev-toolkit.js` | The CLI, a single file with no dependencies. |
+| `bin/` | The CLI, with no dependencies. |
 | `presets/` | Shared configuration, vendored as-is into consumers. |
 | `presets/init/` | Templates for the thin root files created by `init` and `sync --init`. |
 | `presets/claude/` | The Claude Code plugin: core rules, session hook, `dev-standards` and `validate` skills. |
+| `plugins/web-stack/` | The web stack plugin. Not shipped to the projects. |
+| `scripts/` | The repository's own scripts: import of the third-party skills. |
 | `.claude-plugin/marketplace.json` | Makes this repository a plugin marketplace. |
 | `templates/` | CI and agent-instruction templates, copied by hand. |
 | `docs/adr/` | Architecture decision records. |

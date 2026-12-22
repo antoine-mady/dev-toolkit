@@ -12,7 +12,7 @@
 1. `npm i -D --allow-git=root github:antoine-mady/dev-toolkit#<latest tag>` (npm 12 refuses git dependencies without the flag; `init` then writes it in `.npmrc`).
 2. `npx dev-toolkit init` creates the thin root files, the git hooks and the Claude settings, in the house style, and lists what is left to do. Do it, then install the peer tooling `npx dev-toolkit doctor` lists.
 3. Adapt the files to the project: the closed scope list in `commitlint.config.mjs` (one per workspace, plus `repo` and `deps`), the generated folders in `eslint.config.mjs` and `.prettierignore`.
-4. Define the scripts `lint`, `format:check`, `typecheck`, `test` and `build` at the root; they are what `validate`, and so the `pre-push` hook, runs.
+4. Define the scripts `lint`, `format:check`, `typecheck`, `test` and `build` at the root; they are what `validate`, and so the `pre-push` hook, runs. With workspaces, `dev-toolkit run <script>` runs one in each, dependencies first.
 5. Run `npm run prepare`, then `npx dev-toolkit doctor` again: nothing should be left.
 6. If CI also runs the validation, write in `AGENTS.md` which of the two is the reference.
 
