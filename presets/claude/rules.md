@@ -48,3 +48,5 @@ Before writing or reviewing code in one of these projects, or creating a new one
 ## The toolkit itself
 
 Shared rules and presets change in the dev-toolkit repository, never in a copy (`.dev-toolkit/`, `node_modules/`). Project rules go in the project's own files.
+
+When you add or change a rule in a project (`AGENTS.md`, `CLAUDE.md`, a skill, a lint setting, a known pitfall), or the owner states a new convention, ask yourself whether it holds for their other projects. If it does, suggest adding it to dev-toolkit at the end of your answer, following the `share-rule` skill when it is available. Write nothing there before they agree. If it does not, say nothing about it.

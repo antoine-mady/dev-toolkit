@@ -153,6 +153,7 @@ Dependency installation, environment setup, migrations, compatibility matrices a
 | `hooks/hooks.json` | Adds `rules.md` to the context of every session, so the rules do not depend on Claude choosing to load a skill. |
 | `hooks/prepare-session.sh` | Cloud sessions only: puts the Node of `.nvmrc` first on the `PATH` and runs `npm ci`, so that the git hooks exist before the first commit. Only in the owner's repositories. With several repositories, it names those that are not installed. |
 | `skills/dev-standards` | The detail, loaded when there is code to write or review: TypeScript, tests, web applications, new projects. |
+| `skills/share-rule` | When a rule added to a project holds for the others, suggests it for dev-toolkit, and adds it once the owner agrees. Also adds a new skill. |
 | `skills/validate` | Runs the project's checks and reports the result. |
 
 On a computer, for all projects:
@@ -231,7 +232,7 @@ Repository layout:
 | `bin/` | The CLI, with no dependencies. |
 | `presets/` | Shared configuration, vendored as-is into consumers. |
 | `presets/init/` | Templates for the thin root files created by `init` and `sync --init`. |
-| `presets/claude/` | The Claude Code plugin: core rules, session hook, `dev-standards` and `validate` skills. |
+| `presets/claude/` | The Claude Code plugin: core rules, session hook, `dev-standards`, `share-rule` and `validate` skills. |
 | `plugins/web-stack/` | The web stack plugin. Not shipped to the projects. |
 | `scripts/` | The repository's own scripts: import of the third-party skills. |
 | `.claude-plugin/marketplace.json` | Makes this repository a plugin marketplace. |
