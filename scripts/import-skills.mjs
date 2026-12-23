@@ -5,6 +5,8 @@
 //   node scripts/import-skills.mjs            # every skill
 //   node scripts/import-skills.mjs <skill>…   # only these
 //
+// `exclude` leaves out top-level entries that are for another agent than Claude Code.
+//
 // To update one: change its `commit`, run this, and read the diff. A skill is a set of instructions Claude will follow:
 // it is reviewed like code.
 import { spawnSync } from 'node:child_process';
@@ -41,6 +43,7 @@ function importSkills(names) {
       if (!checkouts.has(key)) checkouts.set(key, checkout(source));
       const from = checkouts.get(key);
       const target = join(plugin, 'skills', source.skill);
+      for (const name of source.exclude ?? []) rmSync(join(from, source.path, name), { recursive: true });
       const entries = readdirSync(join(from, source.path), { recursive: true, withFileTypes: true });
       const unexpected = entries.find((entry) => !entry.isDirectory() && !entry.isFile());
       if (unexpected) throw new Error(`${source.skill}: ${unexpected.name} is not a plain file`);

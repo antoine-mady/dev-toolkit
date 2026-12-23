@@ -39,5 +39,74 @@
     "path": "skills/frontend-design",
     "license": "Apache-2.0, in its LICENSE.txt",
     "sha256": "7e9c2af00fd5b3144f49ce6fb1b16037b392ab9c2f049423b0b6114d99381ba2"
+  },
+  {
+    "skill": "taste",
+    "repository": "https://github.com/Leonxlnx/taste-skill",
+    "commit": "73adb37611dbaf84d996d01131ab90f711947383",
+    "path": "skills/taste-skill",
+    "exclude": [
+      "agents"
+    ],
+    "license": "MIT, Copyright (c) 2026 Leonxlnx",
+    "licenseFile": "LICENSE",
+    "sha256": "d44d9befebfc28688117b9e71e3a392447f112cb2dd2fd1ddf4ab1c862867119"
+  },
+  {
+    "skill": "interface-design",
+    "repository": "https://github.com/Dammyjay93/interface-design",
+    "commit": "2f9be3206855bcb2d1d0af262c8bae25cba6658d",
+    "path": ".claude/skills/interface-design",
+    "exclude": [
+      "agents"
+    ],
+    "license": "MIT, Copyright (c) 2026 Damola Akinleye",
+    "licenseFile": "LICENSE",
+    "sha256": "cce984e2b2455ab2eebaf47e5c36cb81ec4859fae39b6859cb8604fc7c60c6fa"
+  },
+  {
+    "skill": "emil-design-eng",
+    "repository": "https://github.com/emilkowalski/skill",
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "path": "skills/emil-design-eng",
+    "license": "MIT, Copyright (c) 2026 Emil Kowalski",
+    "licenseFile": "LICENSE",
+    "sha256": "fce9de3f69a5157aba91d9054840f8d21702039740c9d4e651a1980d31f2d0e6"
+  },
+  {
+    "skill": "animate",
+    "repository": "https://github.com/emilkowalski/skill",
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "path": "skills/animate",
+    "license": "MIT, Copyright (c) 2026 Emil Kowalski",
+    "licenseFile": "LICENSE",
+    "sha256": "f1d3197a11b8321f0e04dd23c1efd5f5163eed37b2d0a1fd090c0286aa77f821"
+  },
+  {
+    "skill": "review-animations",
+    "repository": "https://github.com/emilkowalski/skill",
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "path": "skills/review-animations",
+    "license": "MIT, Copyright (c) 2026 Emil Kowalski",
+    "licenseFile": "LICENSE",
+    "sha256": "d7cac29dec1673c6fea49ad416156dc02b9fd4bd3e961fce44a9fbe85de1c506"
+  },
+  {
+    "skill": "find-animation-opportunities",
+    "repository": "https://github.com/emilkowalski/skill",
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "path": "skills/find-animation-opportunities",
+    "license": "MIT, Copyright (c) 2026 Emil Kowalski",
+    "licenseFile": "LICENSE",
+    "sha256": "e3febb1da532c7108a099acec05a6d74907d8184c455725afdbd98f3fc995693"
+  },
+  {
+    "skill": "break-ui",
+    "repository": "https://github.com/emilkowalski/skill",
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "path": "skills/break-ui",
+    "license": "MIT, Copyright (c) 2026 Emil Kowalski",
+    "licenseFile": "LICENSE",
+    "sha256": "8db1ac92d4ff45e786eb544103c37834abf7d581f2b225ed1edaf653c7488363"
   }
 ]

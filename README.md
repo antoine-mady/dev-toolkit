@@ -38,7 +38,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.3.0   # pin a tag; npm 12 needs the flag this first time
+npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.4.0   # pin a tag; npm 12 needs the flag this first time
 npx dev-toolkit init                                 # creates the missing thin root files
 npx dev-toolkit doctor                               # checks, missing peers and files, what is left to do
 npm run prepare                                      # activates the git hooks (needs husky; `npm install` does it later)
@@ -193,7 +193,12 @@ The rules of a project always win over these. To change a standard, edit it here
 | `react-best-practices`, `composition-patterns` | React performance and component design | Vercel |
 | `web-design-guidelines` | Review of an interface: accessibility, forms, focus, motion | Vercel |
 | `supabase-postgres-best-practices` | PostgreSQL: indexes, locks, schema, plans | Supabase |
-| `frontend-design` | Visual direction of a new interface | Anthropic |
+| `design` | Where visual work starts: which design skill to load, what the project decides over it, how to check the result | here |
+| `taste` | Landing pages, portfolios and showcase sites that do not look generated (version 1.9) | Leonxlnx |
+| `interface-design` | Dashboards, admin screens and tools | Damola Akinleye |
+| `emil-design-eng`, `animate`, `review-animations`, `find-animation-opportunities` | Movement and the feel of controls | Emil Kowalski |
+| `break-ui` | An interface under the worst realistic data | Emil Kowalski |
+| `frontend-design` | Visual direction of a small new interface | Anthropic |
 
 ```bash
 claude plugin install web-stack --marketplace antoine-mady/dev-toolkit

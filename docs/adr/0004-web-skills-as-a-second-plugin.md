@@ -23,6 +23,17 @@ bag). Popular skills cover React, PostgreSQL and interface design; none was foun
   what is saved on the account.
 - **Installing them in each project** (`npx skills add`): one copy per project, each at its own version.
 
+## Design skills (0.4.0)
+
+Several popular design skills do more than write text. Two were left out, or taken in an older version:
+
+- `taste-skill` 2.6 weighs 122 MB, with some 500 scripts and a hook at the end of each answer. Version 1.9, the last
+  the author archived as text only, is the one copied.
+- `impeccable` downloads and runs a program, and adds hooks to every edit. A project that wants it installs it itself.
+
+They overlap and assume another stack, so `design`, written here, chooses between them and says what the project
+decides.
+
 ## Consequences
 
 - Updates are manual, and reviewed like code.
