@@ -25,9 +25,17 @@ test('the third-party skills hold text only: nothing Claude would execute', asyn
   }
 });
 
+test('the design skill only sends to skills that are here', async () => {
+  const skills = await readdir(join(plugin, 'skills'));
+  const table = (await readFile(join(plugin, 'skills/design/SKILL.md'), 'utf8')).split('\n').filter((line) => line.startsWith('| ')).slice(2);
+  const named = table.flatMap((line) => [...line.matchAll(/`([a-z-]+)`/g)].map(([, name]) => name));
+  assert.ok(named.length > 8);
+  for (const name of named) assert.ok(skills.includes(name), name);
+});
+
 test('every third-party skill is listed in NOTICE.md', async () => {
   const notice = await readFile(join(plugin, 'NOTICE.md'), 'utf8');
-  const own = new Set(['adonisjs', 'pandacss']);
+  const own = new Set(['adonisjs', 'design', 'pandacss']);
   for (const name of await readdir(join(plugin, 'skills'))) {
     assert.equal(sources.some(({ skill }) => skill === name), !own.has(name), name);
     if (!own.has(name)) assert.ok(notice.includes(`\`${name}\``), name);
