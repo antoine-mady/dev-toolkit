@@ -12,20 +12,20 @@ const hook = new URL('../presets/husky/pre-push', import.meta.url).pathname;
 const SHA = 'a'.repeat(40);
 const NONE = '0'.repeat(40);
 
-test('branch names: type and short kebab description, or a name nobody chose', () => {
-  for (const good of ['feat/mini-games', 'fix/login-error', 'chore/version-0.3.0', 'main', 'dev', 'claude/happy-ride-27cako', 'dependabot/npm/vite-8']) {
+test('branch names: type and short kebab description, or a long-lived or bot branch', () => {
+  for (const good of ['feat/mini-games', 'fix/login-error', 'chore/version-0.3.0', 'main', 'dev', 'dependabot/npm/vite-8']) {
     assert.equal(branchProblem(good), null, good);
   }
-  for (const bad of ['mini-games', 'feature/mini-games', 'feat/', 'feat/Mini-Games', 'feat/mini_games', 'feat/a--b', 'feat/a/b', 'ccr-0ef3', 'maintenance', '/x', 'claude']) {
+  for (const bad of ['mini-games', 'feature/mini-games', 'feat/', 'feat/Mini-Games', 'feat/mini_games', 'feat/a--b', 'feat/a/b', 'ccr-0ef3', 'maintenance', '/x', 'claude', 'claude/happy-ride-27cako']) {
     assert.match(branchProblem(bad), /rename it/, bad);
   }
 });
 
-test('a project can refuse the branches of cloud sessions, and have its own types', () => {
+test('a project can have its own list of names and of types', () => {
   const strict = { allow: ['master'], types: ['feat', 'art'] };
   assert.equal(branchProblem('art/new-board', strict), null);
   assert.equal(branchProblem('master', strict), null);
-  for (const bad of ['claude/happy-ride', 'fix/x', 'main']) assert.ok(branchProblem(bad, strict), bad);
+  for (const bad of ['dependabot/npm/vite-8', 'fix/x', 'main']) assert.ok(branchProblem(bad, strict), bad);
 });
 
 test('a push is judged on the name it takes on the remote; tags and deletions pass', () => {
@@ -47,12 +47,14 @@ test('the pre-push hook refuses a bad name before it validates', { skip: process
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /"wip" is not named/);
   assert.doesNotMatch(refused.stdout, /linted/);
+  assert.equal(push('claude/x').status, 1);
   const accepted = push('feat/x');
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.match(accepted.stdout, /linted/);
 
-  await writeFile(join(cwd, 'dev-toolkit.config.json'), JSON.stringify({ branches: { allow: ['main'] } }));
-  assert.equal(push('claude/x').status, 1);
+  await writeFile(join(cwd, 'dev-toolkit.config.json'), JSON.stringify({ branches: { allow: ['release/*'] } }));
+  assert.equal(push('release/x').status, 0);
+  assert.equal(push('main').status, 1);
   await writeFile(join(cwd, 'dev-toolkit.config.json'), JSON.stringify({ branches: { allow: 'main' } }));
   assert.equal(push('feat/x').status, 1);
 });

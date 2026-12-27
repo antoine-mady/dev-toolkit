@@ -38,7 +38,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.4.0   # pin a tag; npm 12 needs the flag this first time
+npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.5.0   # pin a tag; npm 12 needs the flag this first time
 npx dev-toolkit init                                 # creates the missing thin root files
 npx dev-toolkit doctor                               # checks, missing peers and files, what is left to do
 npm run prepare                                      # activates the git hooks (needs husky; `npm install` does it later)
@@ -132,7 +132,7 @@ Project-specific rules (closed commit scopes, workspace rules, framework overrid
 | `checks` | Ordered list of npm script names that `validate` runs. A nested list is a group, run at the same time: keep it for checks that do not write the same files (a `typecheck` that generates sources `lint` reads must come before it). |
 | `skipMissing` | When `false`, `validate` fails before running anything if a listed script is not defined. |
 | `branches.types` | The types a branch name can start with. By default those of Conventional Commits. Give the same list as commitlint when the project has its own. |
-| `branches.allow` | The names accepted as they are; `*` at the end stands for any ending. It replaces the default: `main`, `master`, `dev`, `develop`, `claude/*`, `dependabot/*`, `renovate/*`. To refuse the branches of cloud sessions, give the list without `claude/*`. |
+| `branches.allow` | The names accepted as they are; `*` at the end stands for any ending. It replaces the default: `main`, `master`, `dev`, `develop`, `dependabot/*`, `renovate/*`. The `claude/…` name a cloud session is given is refused: the session renames its branch before its first push. |
 
 The commands themselves are defined in the project's `package.json`. There is deliberately no `--changed` filter.
 

@@ -2,8 +2,8 @@
 
 /** The types of Conventional Commits: a branch is named like the commits it carries. */
 export const BRANCH_TYPES = ['feat', 'fix', 'docs', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'style', 'revert'];
-/** Names nobody chose (cloud sessions, bots), and the long-lived branches. */
-export const ALLOWED_BRANCHES = ['main', 'master', 'dev', 'develop', 'claude/*', 'dependabot/*', 'renovate/*'];
+/** The long-lived branches, and those of bots, which cannot be renamed. The name a cloud session is given can be. */
+export const ALLOWED_BRANCHES = ['main', 'master', 'dev', 'develop', 'dependabot/*', 'renovate/*'];
 
 const DESCRIPTION = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const DELETED = /^0+$/;
