@@ -38,7 +38,7 @@ Dependencies, scripts, tests, builds and application-specific rules stay in the 
 The toolkit is public, so a project installs it like any dependency, with no token:
 
 ```bash
-npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.4.0   # pin a tag; npm 12 needs the flag this first time
+npm i -D --allow-git=root github:antoine-mady/dev-toolkit#0.5.0   # pin a tag; npm 12 needs the flag this first time
 npx dev-toolkit init                                 # creates the missing thin root files
 npx dev-toolkit doctor                               # checks, missing peers and files, what is left to do
 npm run prepare                                      # activates the git hooks (needs husky; `npm install` does it later)
